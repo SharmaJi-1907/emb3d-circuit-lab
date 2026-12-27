@@ -5,10 +5,10 @@
 <br>
 
 [![CI](https://github.com/SharmaJi-1907/emb3d-circuit-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/SharmaJi-1907/emb3d-circuit-lab/actions/workflows/ci.yml)
-[![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-3cc8f0)](LICENSE)
-![Platform: Linux](https://img.shields.io/badge/platform-Linux-ffc94d)
-![TypeScript: strict](https://img.shields.io/badge/TypeScript-strict-3178c6)
-[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-41d392)](CONTRIBUTING.md)
+[![Licence: GPL-3.0-or-later](docs/images/badges/licence.svg)](LICENSE)
+![Platform: Linux](docs/images/badges/platform.svg)
+![TypeScript: strict](docs/images/badges/typescript.svg)
+[![Contributions welcome](docs/images/badges/contributions.svg)](CONTRIBUTING.md)
 
 **[Get started](#get-started)** · **[User guide](docs/guides/USING_ANU.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Roadmap](docs/ROADMAP.md)** · **[Contribute](CONTRIBUTING.md)**
 
