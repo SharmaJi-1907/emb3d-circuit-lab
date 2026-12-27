@@ -1,0 +1,147 @@
+// Espressif ESP32-S3-DevKitC-1 v1.1, seen from above with the antenna at the top, as on Espressif's pinout. Lengths are millimetres.
+// The places of the pins and parts are from Espressif's drawing with sizes (DXF).
+import type { BoardDef } from '@anu/contract';
+import { gpio } from '../chips/esp32s3.ts';
+import { ground, line, rounded, strip, type PinFacts } from '../make.ts';
+import type { BoardNotes } from '../notes.ts';
+
+const [WIDE, LONG, THICK] = [25.4, 62.74, 1.6];
+const [LEFT, RIGHT, FIRST] = [1.27, 24.13, 1.4];
+
+const V3: PinFacts = { id: '3v3', name: '3V3', kind: 'power', functions: ['3.3 V out', '3.3 V in, without USB'], volts: 3.6, amps: null, warning: 'The supply of the chip itself: 3.6 V at most. Never connect 5 V here.' };
+
+const left = line(LEFT, FIRST, 'down', [
+  V3,
+  { ...V3, id: '3v3b' },
+  { id: 'reset', name: 'RST', kind: 'control', functions: ['reset: low switches the chip off', 'the RESET button'], chip: 'CHIP_PU', volts: 3.6, amps: null, warning: 'Pulled up to 3.3 V on the board. Never give it 5 V.' },
+  gpio(4),
+  gpio(5),
+  gpio(6),
+  gpio(7),
+  gpio(15),
+  gpio(16),
+  gpio(17),
+  gpio(18),
+  gpio(8, '8', ['I2C SDA in Arduino code']),
+  gpio(3),
+  gpio(46),
+  gpio(9, '9', ['I2C SCL in Arduino code']),
+  gpio(10, '10', ['SPI SS in Arduino code']),
+  gpio(11, '11', ['SPI MOSI in Arduino code']),
+  gpio(12, '12', ['SPI SCK in Arduino code']),
+  gpio(13, '13', ['SPI MISO in Arduino code']),
+  gpio(14),
+  { id: '5v', name: '5V', kind: 'power', functions: ['the 5 V of USB, out', '5 V in, without USB'], volts: null, amps: null, warning: 'Use 5 V, and supply the board in one way only: USB, or this pin, or 3V3.' },
+  ground(1, 'G'),
+]);
+const right = line(RIGHT, FIRST, 'down', [
+  ground(2, 'G'),
+  gpio(43, 'TX'),
+  gpio(44, 'RX'),
+  gpio(1),
+  gpio(2),
+  gpio(42),
+  gpio(41),
+  gpio(40),
+  gpio(39),
+  gpio(38, '38', ['the colour light on the board (version 1.1)'], 'Also works the colour light on boards of version 1.1.'),
+  gpio(37),
+  gpio(36),
+  gpio(35),
+  gpio(0),
+  gpio(45),
+  gpio(48, '48', ['the colour light on boards of version 1.0'], 'Also works the colour light on boards of version 1.0.'),
+  gpio(47),
+  gpio(21),
+  gpio(20),
+  gpio(19),
+  ground(3, 'G'),
+  ground(4, 'G'),
+]);
+
+export const board: BoardDef = {
+  id: 'esp32-s3-devkitc-1',
+  name: 'ESP32-S3-DevKitC-1',
+  about: 'Espressif\'s own board with the fast ESP32-S3: Wi-Fi, Bluetooth LE, 36 pins that work at 3.3 V, two USB sockets and a colour light.',
+  build: 'esp32:esp32:esp32s3',
+  virtual: 'information',
+  size: [WIDE, LONG, THICK],
+  outline: rounded(WIDE, LONG, 0.5),
+  holes: [],
+  pins: [...left, ...right],
+  solids: [
+    { at: [12.75, 6.45], height: 0.8, material: 'chip', name: 'ESP32-S3-WROOM-1 module. Its antenna is the end that stands out over the board: keep metal away from it', box: [18, 25.5] },
+    { at: [12.75, 9.45], z: 0.8, height: 2.3, material: 'metal', name: 'Metal cover of the module. The ESP32-S3 chip and its memory are under it', text: 'ESP32-S3-WROOM-1', textTurn: 0, box: [15.8, 17.6] },
+    { at: [6, 60.8], height: 2.6, material: 'metal', name: 'USB socket marked UART (Micro-B): for uploads, through the CP2102N', box: [7.5, 5.6] },
+    { at: [19.4, 60.8], height: 2.6, material: 'metal', name: 'USB socket marked USB (Micro-B): the USB of the chip itself', box: [7.5, 5.6] },
+    { at: [7.5, 48.9], height: 1.5, material: 'plastic', name: 'BOOT button: on GPIO0, held to upload a program', box: [4, 3] },
+    { at: [17.9, 48.9], height: 1.5, material: 'plastic', name: 'RESET button: starts the program again', box: [4, 3] },
+    { at: [13.6, 42.6], height: 0.9, material: 'chip', name: 'CP2102N, the chip for the USB socket marked UART', text: 'CP2102N', box: [5, 5] },
+    { at: [13.5, 26.37], height: 1.6, material: 'chip', name: '3.3 V regulator (SGM2212)', box: [3.5, 6.5] },
+    { at: [12.57, 33.66], height: 1, material: 'chip', name: 'Transistor: holds GPIO0 low for an upload', box: [2.9, 1.3] },
+    { at: [17.78, 33.66], height: 1, material: 'chip', name: 'Transistor: resets the board for an upload', box: [2.9, 1.3] },
+    { at: [10.45, 53.9], height: 1, material: 'chip', name: 'Diode between the socket UART and 5V', box: [2.7, 1.6] },
+    { at: [14.85, 53.9], height: 1, material: 'chip', name: 'Diode between the socket USB and 5V', box: [2.7, 1.6] },
+    { at: [7.49, 33.66], height: 1.4, material: 'white', name: 'Colour light: on GPIO38 (version 1.0: GPIO48). It takes data (WS2812), not just high and low', box: [2.8, 3.5] },
+    { at: [19.1, 27.77], height: 0.6, material: 'white', name: 'Red light: the board has power', light: { from: 'power', colour: 'red' }, box: [0.8, 1.6] },
+    strip('Pin strip: 3V3 to G', THICK, left),
+    strip('Pin strip: G to G', THICK, right),
+  ],
+  facts: [
+    { name: 'Module', value: 'ESP32-S3-WROOM-1. Some boards have a WROOM-1U (with a socket for an antenna) or a WROOM-2', source: 1 },
+    { name: 'Processor', value: '2 cores, up to 240 MHz', source: 0 },
+    { name: 'Program memory', value: '8, 16 or 32 MB flash. The name says it: N16R8 has 16 MB. 1310720 bytes are free for the program with the usual settings', source: 1 },
+    { name: 'Working memory', value: '512 KB SRAM, and with most boards 2, 8 or 16 MB more (PSRAM): N16R8 has 8 MB', source: 1 },
+    { name: 'Radio', value: 'Wi-Fi 802.11 b/g/n at 2.4 GHz and Bluetooth 5 LE. No classic Bluetooth', source: 0 },
+    { name: 'Voltage of the pins', value: '3.3 V. They are not made for 5 V: 3.6 V is the most', group: 'limits', source: 0 },
+    { name: 'Current of one pin', value: 'about 40 mA out and 28 mA in, at the strongest setting', group: 'electrical', source: 0 },
+    { name: 'Current of all pins together', value: '1500 mA at most', group: 'limits', source: 0 },
+    { name: 'Start-up pins', value: 'GPIO0, GPIO3, GPIO45 and GPIO46 are read when the board starts', group: 'limits', source: 0 },
+    { name: 'Pins of the memory', value: 'GPIO35, 36 and 37 are not free on boards with octal memory, such as N8R8, N16R8 and N32R16V', group: 'limits', source: 1 },
+    { name: 'Header pins', value: '44: 36 GPIO, RST, 2 of 3.3 V, 5 V and 4 GND', source: 1 },
+    { name: 'Analog inputs', value: '20, of 12 bits: ADC1 on GPIO1 to 10, ADC2 on GPIO11 to 20, which is shared with Wi-Fi', source: 7 },
+    { name: 'Touch pins', value: 'GPIO1 to 14', source: 0 },
+    { name: 'PWM', value: '8 channels, on any GPIO', source: 0 },
+    { name: 'Serial', value: 'TX (GPIO43) and RX (GPIO44), shared with the socket marked UART', source: 4 },
+    { name: 'I2C', value: 'GPIO8 (SDA) and GPIO9 (SCL) in Arduino code', source: 4 },
+    { name: 'SPI', value: 'GPIO10 (SS), 11 (MOSI), 12 (SCK) and 13 (MISO) in Arduino code', source: 4 },
+    { name: 'Supply', value: '5 V from USB or at 5V, or 3.3 V at 3V3: only one of them at a time', group: 'electrical', source: 1 },
+    { name: 'Lights on the board', value: 'red for power, and one of any colour on GPIO38 (version 1.1) or GPIO48 (version 1.0)', source: 1 },
+    { name: 'Buttons', value: 'RESET starts the program again. BOOT (GPIO0) is held to upload', source: 1 },
+    { name: 'USB', value: '2 Micro-B sockets: UART goes through a CP2102N chip, USB straight to the chip (GPIO19 and 20)', source: 1 },
+    { name: 'Size', value: '62.74 x 25.4 mm. The antenna stands out over the board by about 6 mm more', group: 'package', source: 3 },
+    { name: 'Pin rows', value: '2 rows of 22 pins, 2.54 mm apart, the rows 22.86 mm apart', group: 'package', source: 3 },
+  ],
+  warnings: [
+    'The pins work at 3.3 V. More than 3.6 V on a pin can damage the chip, so never connect 5 V to one.',
+    'GPIO35, 36 and 37 are not free on boards with octal memory (R8 or R16V in the name, such as N16R8). Read the name on the module.',
+    'GPIO0, 3, 45 and 46 are read when the board starts. A part that pulls one of them the wrong way can stop the board from starting or from taking a program.',
+    'The colour light is on GPIO38 on version 1.1, but on GPIO48 on version 1.0. LED_BUILTIN in Arduino code means GPIO48: on version 1.1 write 38 yourself.',
+    'Supply the board in one way only: USB, or the 5V pin, or the 3V3 pin.',
+    'Keep metal away from the end that stands out over the board: the antenna is there.',
+  ],
+  page: 'https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html',
+  sources: [
+    { for: 'what every pin of the chip can do; 3.6 V at most on a pin (0.3 V above its supply); 40 mA out and 28 mA in at the strongest setting; 1500 mA for all pins; start-up pins; processor and radio', title: 'Espressif, ESP32-S3 Series datasheet v2.2', url: 'https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf' },
+    { for: 'the name, order and use of the 44 pins; the versions with their memory; GPIO35 to 37; the ways to supply it; the colour light on GPIO38 or GPIO48', title: 'Espressif, ESP32-S3-DevKitC-1 v1.1 user guide', url: 'https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html' },
+    { for: 'second check of the order of the pins; the regulator, the USB chip, the lights and the buttons', title: 'Espressif, schematic of the ESP32-S3-DevKitC-1 v1.1', url: 'https://dl.espressif.com/dl/schematics/SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf' },
+    { for: 'the size, and the places of the pins and parts; the words printed beside the pins', title: 'Espressif, drawing with sizes of the ESP32-S3-DevKitC-1 v1.1', url: 'https://dl.espressif.com/dl/schematics/esp_idf/DXF_ESP32-S3-DevKitC-1_V1.1_20220429.dxf' },
+    { for: 'the usual pins of Serial, Wire and SPI in Arduino code; LED_BUILTIN on GPIO48', title: 'arduino-esp32, variants/esp32s3/pins_arduino.h', url: 'https://github.com/espressif/arduino-esp32/blob/master/variants/esp32s3/pins_arduino.h' },
+    { for: 'the name of the board for building; 1310720 bytes for the program', title: 'arduino-esp32, boards.txt', url: 'https://github.com/espressif/arduino-esp32/blob/master/boards.txt' },
+    { for: 'the size of the module: 18 x 25.5 x 3.1 mm, its cover 15.8 x 17.6 mm, the antenna 6 mm; second check of GPIO35 to 37', title: 'Espressif, ESP32-S3-WROOM-1 datasheet v1.8', url: 'https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf' },
+    { for: 'the two groups of analog inputs, and that Wi-Fi uses ADC2 too', title: 'Espressif, ESP-IDF programming guide v5.3 for the ESP32-S3, ADC', url: 'https://docs.espressif.com/projects/esp-idf/en/v5.3/esp32s3/api-reference/peripherals/adc_oneshot.html' },
+  ],
+};
+
+/** Shown to the user beside the board. */
+export const notes: BoardNotes = {
+  colour: 'black',
+  estimated: [
+    'The places of the parts are from Espressif\'s drawing. Their heights, and the sizes of the buttons and the USB sockets, are usual sizes for such parts.',
+    'The board is drawn 1.6 mm thick, the usual thickness. No source states it.',
+    'The 5V pin has no limit from the maker, so none is shown. 5 V is safe.',
+    'The colour light can have any colour, so the model never lights it.',
+    'Many cheap boards look like this one, but have USB-C sockets and another place for the light. Their pins are not checked here.',
+  ],
+  usualAmps: 'What a pin usually takes at its strongest setting, not a hard limit: Espressif gives a limit for all pins together only.',
+};

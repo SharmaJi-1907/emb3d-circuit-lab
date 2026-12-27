@@ -1,7 +1,9 @@
 // Boards that run a program. Drawn from above as two rows of pins, in the order they have on the real board.
 import type { PartDef, PinDef, Shape, Source } from '@anu/contract';
+import { inTwoRows } from './body.ts';
+import { label } from './symbol-text.ts';
 
-type Pin = readonly [id: string, short: string, name: string];
+export type Pin = readonly [id: string, short: string, name: string, about?: string];
 /** One side of the board from its top. Null leaves a row empty. */
 type Side = readonly (Pin | null)[];
 
@@ -36,23 +38,27 @@ const ANALOG: Readonly<Record<string, Pin>> = {
   a6: ['a6', 'A6', 'A6 (analog input only)'],
   a7: ['a7', 'A7', 'A7 (analog input only)'],
 };
-const V5: Pin = ['5v', '5V', '5V (gives 5 V, or takes it when the board is not on USB)'];
-const V3: Pin = ['3v3', '3V3', '3.3V (gives 3.3 V, a little current only)'];
-const VIN: Pin = ['vin', 'VIN', 'VIN (7 to 12 V in, when the board is not on USB)'];
-const RESET: Pin = ['reset', 'RST', 'RESET (low starts the program again)'];
-const AREF: Pin = ['aref', 'AREF', 'AREF (analog reference)'];
-const gnd = (n: number): Pin => [`gnd${n}`, 'GND', 'GND'];
+export const V5: Pin = ['5v', '5V', '5V (gives 5 V, or takes it when the board is not on USB)'];
+export const V3: Pin = ['3v3', '3V3', '3.3V (gives 3.3 V, a little current only)'];
+export const VIN: Pin = ['vin', 'VIN', 'VIN (7 to 12 V in, when the board is not on USB)'];
+export const RESET: Pin = ['reset', 'RST', 'RESET (low starts the program again)'];
+export const AREF: Pin = ['aref', 'AREF', 'AREF (analog reference)'];
+export const IOREF: Pin = ['ioref', 'IOREF', 'IOREF (5 V, tells a shield the voltage of the pins)'];
+export const gnd = (n: number): Pin => [`gnd${n}`, 'GND', 'GND'];
+
+const roleOf = (id: string, name: string): NonNullable<PinDef['role']> =>
+  /^a?gnd/.test(id) ? 'ground' : /^(5v\d?|3v3|vin|vbus|vsys)$/.test(id) ? 'power' : /^(reset|run|en|3v3en|aref|adcvref|gpio3[4-9])$/.test(id) || name.includes('input only') ? 'input' : id === 'ioref' ? 'output' : 'both';
 
 const of = (all: Readonly<Record<string, Pin>>, ...ids: readonly string[]): Pin[] => ids.map((id) => all[id]!);
 
 /** The order of `pins` is kept in projects and known to the simulator, so it is given apart from where they are drawn. */
-function drawn(title: string, order: readonly string[], left: Side, right: Side): Pick<PartDef, 'pins' | 'symbol'> {
+export function drawn(title: string, order: readonly string[], left: Side, right: Side): Pick<PartDef, 'pins' | 'symbol'> {
   const rows = Math.max(left.length, right.length);
   const top = -Math.floor((rows - 1) / 2);
   const [up, down] = [top - HEAD, top + rows - 0.3];
   const symbol: Shape[] = [
     { line: [-HALF, up, HALF, up, HALF, down, -HALF, down], closed: true },
-    // The USB socket, and the light that pin 13 works.
+    // The USB socket, and the board's own light.
     { line: [-0.9, up, -0.9, up + 0.55, 0.9, up + 0.55, 0.9, up] },
     { text: title, at: [0, up + 1.3], size: 0.9 },
     { circle: [HALF - 0.6, up + 0.6, 0.22] },
@@ -62,11 +68,11 @@ function drawn(title: string, order: readonly string[], left: Side, right: Side)
   const put = (side: Side, way: -1 | 1): void =>
     side.forEach((pin, i) => {
       if (!pin) return;
-      const [id, short, name] = pin;
+      const [id, short, name, about] = pin;
       const [x, y] = [way * (HALF + 1), top + rows - side.length + i];
-      placed.set(id, { id, name, x, y });
+      placed.set(id, { id, name, x, y, role: roleOf(id, name), ...(about ? { about } : {}) });
       symbol.push({ line: [x, y, way * HALF, y] });
-      symbol.push({ text: short, at: [way * (HALF - 0.2 - 0.3 * TEXT * short.length), y], size: TEXT });
+      symbol.push(label(short, way, HALF - 0.2, y, TEXT));
     });
   put(left, -1);
   put(right, 1);
@@ -76,7 +82,7 @@ function drawn(title: string, order: readonly string[], left: Side, right: Side)
 const IO = ['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd10', 'd11', 'd12', 'd13', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5'];
 const POWER = ['5v', '3v3', 'vin', 'reset', 'aref', 'gnd1', 'gnd2'];
 
-const usb: PartDef['props'] = [{ kind: 'flag', key: 'usb', label: 'Powered by USB', default: true }];
+export const usb: PartDef['props'] = [{ kind: 'flag', key: 'usb', label: 'Powered by USB', default: true }];
 
 const CHIP: Source = {
   for: 'the chip: what each pin does, 40 mA at the very most from one pin, pull-ups of 20 to 50 kΩ (simulated as 35 kΩ), analog inputs of 10 bits',
@@ -102,9 +108,10 @@ export const boards: readonly PartDef[] = [
     ...drawn(
       'UNO',
       [...IO, ...POWER, 'gnd3', 'ioref'],
-      [['ioref', 'IOREF', 'IOREF (5 V, tells a shield the voltage of the pins)'], RESET, V3, V5, gnd(1), gnd(2), VIN, null, ...of(ANALOG, 'a0', 'a1', 'a2', 'a3', 'a4', 'a5')],
+      [IOREF, RESET, V3, V5, gnd(1), gnd(2), VIN, null, ...of(ANALOG, 'a0', 'a1', 'a2', 'a3', 'a4', 'a5')],
       [AREF, gnd(3), ...of(DIGITAL, 'd13', 'd12', 'd11', 'd10', 'd9', 'd8'), null, ...of(DIGITAL, 'd7', 'd6', 'd5', 'd4', 'd3', 'd2', 'd1', 'd0')],
     ),
+    body: { shape: 'board', mounts: 'beside', legs: [], size: [68.6, 53.4, 15] },
     props: usb,
     board: 'uno',
     trust: 'checked',
@@ -129,6 +136,13 @@ export const boards: readonly PartDef[] = [
       [DIGITAL.d13!, V3, AREF, ...of(ANALOG, 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7'), V5, RESET, gnd(1), VIN],
       [...of(DIGITAL, 'd12', 'd11', 'd10', 'd9', 'd8', 'd7', 'd6', 'd5', 'd4', 'd3', 'd2'), gnd(2), null, ...of(DIGITAL, 'd0', 'd1')],
     ),
+    // Seen from above with its USB socket on the right: both sides from the other end. RESET is there twice.
+    body: {
+      shape: 'board',
+      mounts: 'gap',
+      legs: inTwoRows('d1 d0 reset gnd2 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 3v3 aref a0 a1 a2 a3 a4 a5 a6 a7 5v reset gnd1 vin'.split(' '), 6),
+      size: [43.2, 17.8, 7],
+    },
     props: usb,
     board: 'nano',
     trust: 'checked',
