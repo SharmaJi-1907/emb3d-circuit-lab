@@ -1,0 +1,22 @@
+* text=auto eol=lf
+
+# Compiled programs and images of chips: Git must never change their bytes.
+*.hex -text linguist-generated
+*.elf binary
+*.uf2 binary
+*.bin binary
+*.wasm binary
+
+# Code of others.
+packages/sim/vendor/** linguist-vendored
+
+# Written by a script: collapsed in pull requests.
+packages/search/test/questions.json linguist-generated
+packages/search/test/later.json linguist-generated
+packages/ui/src/models/pictures/** linguist-generated
+
+# Test programs and helpers in other languages: not counted as languages of the project.
+packages/*/test/programs/** -linguist-detectable
+packages/build/test/samples/** -linguist-detectable
+packages/sim/test/ngspice/** -linguist-detectable
+packages/search/test/make-questions.py -linguist-detectable

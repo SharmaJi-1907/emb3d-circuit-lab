@@ -7,14 +7,20 @@ node_modules/
 
 # Build output
 dist/
+*.tsbuildinfo
+.eslintcache
 
-# Installers made by electron-builder
+# Installers made by electron-builder, wherever they are copied to
 apps/desktop/release/
+*.deb
+*.AppImage
+*.tgz
 
 # Test output
 coverage/
 test-results/
 playwright-report/
+blob-report/
 .vitest/
 
 # Logs
@@ -29,4 +35,6 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 .idea/
+.vscode/
+*.code-workspace
 *.swp
