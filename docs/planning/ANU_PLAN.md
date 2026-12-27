@@ -135,12 +135,13 @@ The promise is that **the window never freezes**, not that every circuit runs in
 
 ### Circuit lab
 
-- Draw on a breadboard or free canvas. Move, rotate, copy, delete, undo.
+- Draw on a free canvas. Move, rotate, copy, delete, undo.
+- See the same circuit on a **3D breadboard**, beside the drawing or alone ([ADR 0017](../decisions/0017-3d-bench-parts-and-languages.md)). Perfboard comes later.
 - **Switch the power on and watch:** wires coloured by voltage, moving current, LEDs that glow by their real current.
 - Two-channel **oscilloscope**, multimeter and signal generator. Click a wire to measure it.
 - Change a value while it runs.
 - Warnings in plain words: short circuit, LED without a resistor, LED backwards, part too hot, no ground.
-- First 29 parts: resistor, capacitor, coil, diodes, LEDs, transistors, MOSFETs, 555, op-amp, regulators, supplies, switches and the Uno.
+- 142 parts since 2026-12-27: the basic parts, logic chips, sensors, displays, motors, drivers and boards. Each has a symbol, a 3D model, a pin table and data-sheet facts with their sources.
 
 ### Working 3D boards, built new
 
@@ -160,7 +161,9 @@ The website's 3D models are not reused. For each board we make one folder:
 |---|---|---|
 | Uno, Nano | In Bredbord's engine | **Tested:** it ran our compiled programs correctly |
 | ESP32 family | Espressif's own emulator (web version, 7.4 MB) | **Tested on Linux:** the classic ESP32 with our own programs, the S3 with blink only, the C3 with Espressif's demos. Slow when `loop()` never waits. Its source is closed, so we ask Espressif before shipping it. Backup: esp32sim (MIT) |
-| Pico | rp2040js, with a freely licensed start-up ROM | To test |
+| Pico | rp2040-wasm, with the chip's own boot ROM (a small part of it is GPL version 2) | **Works in the app** with MicroPython; C++ programs in tests |
+| Mega | In Bredbord's engine, with our additions | **Works in the app** |
+| ESP32, second way | esp32sim (MIT) | **Works in the app** with MicroPython only |
 | STM32 | Renode, as an optional pack | Later |
 | ESP8266 | None found | Real board only |
 
@@ -170,7 +173,7 @@ A board without a virtual chip is still shown, clearly labelled "information onl
 
 | Feature | How |
 |---|---|
-| Code editor | C++ and Arduino first, then MicroPython |
+| Code editor | Arduino C++, C, C++, assembly and MicroPython. Rust is planned |
 | Board manager | Install and remove packs, with sizes shown |
 | Libraries | Search the Arduino list, or point to any folder without importing |
 | Pins from the circuit | Anu writes one small `pins.h` file and never rewrites the user's code |

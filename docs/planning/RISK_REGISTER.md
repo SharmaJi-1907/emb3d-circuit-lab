@@ -11,13 +11,16 @@ Likelihood / impact: **H** high · **M** medium · **L** low
 | R19 | **Lost work**: a crash, a power cut, or another program changing the files | M | H | Safe saving, autosave in its own place, a check for outside changes before every save, the simulator in its own process | 0+ | Mitigated, tested |
 | R20 | **The file format has to change** after people have projects | H | H | Version numbers from the first day, unknown data kept, one sample project of each release opened in the tests forever | 0+ | Open |
 | R21 | **Too much for one developer** | H | H | One step at a time, each one released. AI agents build in separate folders behind one contract | All | Open |
-| R22 | **The virtual ESP32 may not be shippable**: Espressif's emulator is closed source | M | M | Try esp32sim (MIT). Otherwise ESP32 is for real boards only at first | 2 | Open |
+| R22 | **The virtual ESP32 may not be shippable**: Espressif's emulator is closed source | M | M | esp32sim (MIT) is built in now and runs MicroPython. Arduino C++ programs are still open | 2 | Mitigated |
 | R26 | **ESP32 programs that never call `delay()` run 5 to 12 times too slowly** on the virtual chip | H | M | Show the real speed on screen and suggest `delay(1)`. Try esp32sim, which has a faster method | 2 | Open |
 | R23 | **Size**: compilers are far bigger than Anu | H | M | Packs for one chip, downloaded only when wanted, sizes shown first | 3 | Open |
 | R24 | **Security holes in Electron** | M | M | Sandboxed window, no network ports, locked-down build options, regular updates | 0+ | Open |
 | R25 | **A project from a stranger runs harmful code** when it is built | L | H | Anu asks whether you trust it before the first build | 3 | Mitigated, tested |
 | R27 | **Uploading, the serial port and the connection doctor have never met a real board.** They pass their tests with recorded and made-up answers only | H | M | Say so in the release notes; try an Uno or Nano and an ESP32 before 0.4; ports are only opened when the user asks | 4 | Open |
 | R28 | **arduino-cli or Arduino's download addresses change** | L | M | One fixed version with its checksum in our code; what is installed keeps working offline; a newer version is tried before it is used | 3 | Open |
+| R29 | **People copy a wrong pin or limit onto a real circuit** and destroy a part. There are 142 parts and 23 boards now | M | H | Every fact has a source; an independent tester compared the chips, transistors and regulators with their makers' drawings; ready-made modules say "read the letters on yours" | 1–2 | Open |
+| R30 | **A licence does not fit.** The Pico's boot ROM has a small part under GPL version 2, and two packages of the ESP flasher have licences that were not on our list | L | H | Kept as separate files with their licence texts; the build stops at any licence nobody looked at; the owner decides before a release | 2, 4 | Open |
+| R31 | **Writing MicroPython to a board erases it**, and was only tried with a stand-in | M | M | Anu says that nobody has tried it yet; try each kind of board before a release | 4 | Open |
 
 **The risks below belong to the old website plan.** R5, R13 and R16 still apply to Anu; the others closed with it on 2026-12-26.
 

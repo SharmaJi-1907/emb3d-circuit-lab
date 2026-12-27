@@ -16,9 +16,9 @@ draws, edits, asks            projects.ts folders and tickets
 | Package | Job | May import |
 |---|---|---|
 | `packages/contract` | Types for circuits, parts, simulator messages and the host | Nothing |
-| `packages/parts` | Part definitions as data | `contract` |
+| `packages/parts` | Part definitions as data | `contract`, `boards` |
 | `packages/document` | The project: `Doc` (commands and undo), nets, file format. `@anu/document/disk` does the safe saving and is for the main process only | `contract` |
-| `packages/sim` | `serve()`: runs a netlist and sends frames. The only one that touches `vendor/bredbord` | `contract`, `parts` |
+| `packages/sim` | `serve()`: runs a netlist and sends frames. The only one that touches `vendor/bredbord` | `contract`, `parts`, `boards` |
 | `packages/boards` | Boards as data: pins, facts and the shape of the 3D model | `contract` |
 | `packages/search` | Exact answers from Anu's own data, each with its source. No model and no internet | `contract`, `parts`, `boards` |
 | `packages/build` | Starts arduino-cli: building, board packs, libraries. Main process only | `contract`, `document` |

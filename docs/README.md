@@ -10,6 +10,7 @@ Every doc for Anu (and for the old CircuitLab website demo), and when to read it
 | [context/SESSION_LOG.md](context/SESSION_LOG.md) | You're picking up the work: what the last session did and left open |
 | [context/RESUME_PROMPT.md](context/RESUME_PROMPT.md) | You're starting a new AI chat and want it to continue the work |
 | [guides/USING_ANU.md](guides/USING_ANU.md) | You want to **use** Anu: first circuit, first program, 3D boards |
+| [guides/CHECK_ANU.md](guides/CHECK_ANU.md) | You want to **check** by hand that Anu works, step by step |
 | [guides/LEARNING_GUIDE.md](guides/LEARNING_GUIDE.md) | You're new to the code and want a plain-English tour |
 
 ## The folders
@@ -21,7 +22,7 @@ Every doc for Anu (and for the old CircuitLab website demo), and when to read it
 | `decisions/` | Why things are the way they are (ADRs). One file per decision. Never rewrite an accepted one; add a new one that replaces it | See the list below |
 | `tracking/` | Where the work stands | [PROGRESS](tracking/PROGRESS.md) (phases and branches) · [BUGS](tracking/BUGS.md) (open bugs) · [EXPERIMENTS](tracking/EXPERIMENTS.md) (trials and results) |
 | `rules/` | How we work | [CODING_STANDARDS](rules/CODING_STANDARDS.md) · [TESTING_STRATEGY](rules/TESTING_STRATEGY.md) · [SECURITY_RULES](rules/SECURITY_RULES.md) · [REVIEW_CHECKLIST](rules/REVIEW_CHECKLIST.md) |
-| `guides/` | How-tos | [USING_ANU](guides/USING_ANU.md) · [GIT_WORKFLOW](guides/GIT_WORKFLOW.md) · [LEARNING_GUIDE](guides/LEARNING_GUIDE.md) |
+| `guides/` | How-tos | [USING_ANU](guides/USING_ANU.md) · [CHECK_ANU](guides/CHECK_ANU.md) · [GIT_WORKFLOW](guides/GIT_WORKFLOW.md) · [LEARNING_GUIDE](guides/LEARNING_GUIDE.md) |
 | `archive/` | Finished work, kept for its history and issue codes | [FIX_PLAN](archive/FIX_PLAN.md) (the bug report A1–F12, D49–E27, all fixed) |
 | `images/` | Screenshots used by these docs | — |
 
@@ -51,3 +52,4 @@ A change isn't done until its docs are updated, in the same PR. The table of wha
 | [0014](decisions/0014-project-format.md) | A project is a folder of readable, versioned files; every released version's projects open forever |
 | [0015](decisions/0015-local-ai.md) | The AI runs on the user's computer; facts come from data, and our model ships only if it beats the untrained one |
 | [0016](decisions/0016-contract-for-code-and-boards.md) | The shared contract for code tools, virtual boards, board data and meter values. **Proposed: the owner still has to review it** |
+| [0017](decisions/0017-3d-bench-parts-and-languages.md) | One circuit in two views (schematic and 3D breadboard), parts with a body and data-sheet facts, and more languages. **Proposed: the owner still has to review it** |
