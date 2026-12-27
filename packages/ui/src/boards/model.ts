@@ -30,8 +30,8 @@ import type { ColourName, Look, Surface } from './look.ts';
 import { paintGlow, paintMarking, paintTop } from './paint.ts';
 import { boundsOf, footprint, headerPins, legsOf, lookOf, mouthOf, outlineOf, PIN_BELOW, PIN_THICK, pinShapes, targetsOf, toWorld, type Box, type PinShape, type Target } from './shape.ts';
 
-export type MaskColour = 'teal' | 'blue' | 'green' | 'black';
-const MASK: Readonly<Record<MaskColour, ColourName>> = { teal: 'maskTeal', blue: 'maskBlue', green: 'maskGreen', black: 'maskBlack' };
+export type MaskColour = 'teal' | 'blue' | 'green' | 'black' | 'white';
+const MASK: Readonly<Record<MaskColour, ColourName>> = { teal: 'maskTeal', blue: 'maskBlue', green: 'maskGreen', black: 'maskBlack', white: 'maskWhite' };
 
 export interface BoardLight {
   /** The index in the board's `solids`. */
@@ -56,6 +56,8 @@ export interface BoardModel {
   dispose(): void;
 }
 
+/** How wide the metal ring of a bare pad is, for each millimetre of room at its side. */
+const PAD = 1.5;
 const UP = new Vector3(0, 1, 0);
 const WAYS = { left: [-1, 0], top: [0, -1], right: [1, 0], bottom: [0, 1] } as const;
 
@@ -104,7 +106,7 @@ export function buildBoard(board: BoardDef, look: Look, colour: MaskColour = 'gr
   add(new Mesh(body, [mask, look.material('edge')]));
 
   if (look.paints) {
-    const print = own(new CanvasTexture(paintTop(board, shapes, look.palette, look.palette[MASK[colour]])));
+    const print = own(new CanvasTexture(paintTop(board, shapes, look.palette, look.palette[MASK[colour]], look.palette[colour === 'white' ? 'silkDark' : 'silk'])));
     print.colorSpace = SRGBColorSpace;
     print.anisotropy = sharp;
     const top = own(new ShapeGeometry(outline, 20));
@@ -124,16 +126,19 @@ export function buildBoard(board: BoardDef, look: Look, colour: MaskColour = 'gr
   }
 
   // The pins.
-  for (const { pin, style, top, bottom } of shapes) {
+  for (const { pin, style, top, bottom, half } of shapes) {
     if (style === 'socket') {
       block('dark', pin.x, pin.y, top - 0.3, 1.05, 1.05, 0.31);
       for (const side of [-0.36, 0.36]) block('gold', pin.x + side, pin.y, top - 0.3, 0.14, 0.8, 0.32);
       // Where its leg is soldered, under the board.
       block('tin', pin.x, pin.y, -thick - 0.4, 1.5, 1.5, 0.4, 0, 'rod');
+    } else if (style === 'post') {
+      block('gold', pin.x, pin.y, bottom, PIN_THICK, PIN_THICK, top - bottom);
+      block('tin', pin.x, pin.y, -thick - 0.4, 1.5, 1.5, 0.4, 0, 'rod');
     } else if (style === 'strip') {
       block('gold', pin.x, pin.y, bottom, PIN_THICK, PIN_THICK, top - bottom);
       block('tin', pin.x, pin.y, 0, 1.7, 1.7, 0.75, 0, 'cone');
-    } else block('gold', pin.x, pin.y, 0, 1.9, 1.9, 0.05, 0, 'rod');
+    } else block('gold', pin.x, pin.y, 0, half * PAD, half * PAD, 0.05, 0, 'rod');
   }
 
   // The parts on the board.

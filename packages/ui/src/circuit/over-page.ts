@@ -1,15 +1,14 @@
 // The small things that float over the page: volts beside the pointer, the colour legend, what to do next,
-// a slider for a slider part, and the invitation on an empty page.
+// and a slider for a slider part.
 import type { PartDef } from '@anu/contract';
 import { propOf } from '@anu/contract';
 import type { Editor } from '../app/editor.ts';
-import type { Example, GROUPS } from '../app/examples.ts';
 import type { Live } from '../app/live.ts';
 import { attr, h, setText } from '../core/dom.ts';
 import { soon } from '../core/frame.ts';
 import { icon } from '../core/icons.ts';
 import { formatValue, reading } from '../logic/values.ts';
-import type { CanvasView } from './canvas-view.ts';
+import { LEGEND, type CanvasView } from './canvas-view.ts';
 import type { Mode, Tools } from './tools.ts';
 
 const USE: Readonly<Record<NonNullable<PartDef['control']>, string>> = { push: 'Hold to press', toggle: 'Click to switch', slide: 'Click to turn' };
@@ -101,6 +100,13 @@ export function hint(tools: Tools): HTMLElement {
   return el;
 }
 
+/** Light doubles many times between dusk and noon, so its slider goes by how many times brighter and not by lux. */
+const curved = (unit: string): boolean => unit === 'lux';
+const shareOf = (v: number, { min, max, unit }: { min: number; max: number; unit: string }): number =>
+  curved(unit) ? Math.log1p(v - min) / Math.log1p(max - min) : (v - min) / (max - min);
+const valueAt = (share: number, { min, max, unit }: { min: number; max: number; unit: string }): number =>
+  curved(unit) ? min + Math.expm1(share * Math.log1p(max - min)) : min + share * (max - min);
+
 /** A slider beside a slider part. */
 export function sliderPopup(view: CanvasView, tools: Tools, editor: Editor): HTMLElement {
   let part = '';
@@ -127,13 +133,13 @@ export function sliderPopup(view: CanvasView, tools: Tools, editor: Editor): HTM
     if (!w || !editor.picked.has(part)) return close();
     const now = Number(propOf(w.def, w.item.props, w.prop.key));
     setText(name, `${w.item.label}: ${w.prop.label}`);
-    range.value = String(Math.round(((now - w.prop.min) / (w.prop.max - w.prop.min)) * 1000));
+    range.value = String(Math.round(shareOf(now, w.prop) * 1000));
     setText(value, formatValue(now, w.prop.unit));
   };
   range.addEventListener('input', () => {
     const w = what();
     if (!w) return;
-    const exact = w.prop.min + (Number(range.value) / 1000) * (w.prop.max - w.prop.min);
+    const exact = valueAt(Number(range.value) / 1000, w.prop);
     editor.operate(part, Number(exact.toPrecision(4)), gesture);
   });
   range.addEventListener('change', () => (gesture = editor.gesture('slide')));
@@ -142,59 +148,28 @@ export function sliderPopup(view: CanvasView, tools: Tools, editor: Editor): HTM
     e.stopPropagation();
     close();
   });
+  /** Under the part, or above it when there is no room: never over the thing it moves. */
+  const place = (): void => {
+    const w = what();
+    if (el.hidden || !w) return;
+    const box = tools.scene.parts.find((p) => p.part.id === part)?.box ?? { left: w.item.x, right: w.item.x, top: w.item.y, bottom: w.item.y };
+    const [above, below] = [view.toArea({ x: (box.left + box.right) / 2, y: box.top }), view.toArea({ x: (box.left + box.right) / 2, y: box.bottom })];
+    const [wide, high] = [el.offsetWidth, el.offsetHeight];
+    const y = below.y + 1.6 * view.scale + high < view.el.clientHeight - LEGEND - 12 ? below.y + 1.6 * view.scale : above.y - 1.6 * view.scale - high;
+    el.style.transform = `translate(${Math.round(Math.max(8, Math.min(view.el.clientWidth - wide - 8, below.x - wide / 2)))}px, ${Math.round(Math.max(8, y))}px)`;
+  };
   tools.slide.on((id) => {
     part = id;
     gesture = editor.gesture('slide');
     const w = what();
     if (!w) return;
     attr(el, 'hidden', false);
-    const at = view.toArea(w.item);
-    el.style.transform = `translate(${Math.round(Math.max(8, Math.min(view.el.clientWidth - 280, at.x - 130)))}px, ${Math.round(Math.max(8, at.y - 5 * view.scale))}px)`;
+    place();
     update();
     range.focus();
   });
   editor.changed.on(update);
   editor.pickedChanged.on(update);
-  return el;
-}
-
-/** Shown while the page is empty: how to begin, and the examples, one group at a time so that they all fit on a small screen. */
-export function invitation(editor: Editor, tools: Tools, groups: typeof GROUPS, examples: readonly Example[], build: (example: Example) => void): HTMLElement {
-  const made = groups.map(([id, name], at) => {
-    const card = (x: Example): HTMLElement =>
-      // On a low screen only the names are shown. The rest is still read aloud, and shown when the pointer rests on it.
-      h('li', {}, h('button', { type: 'button', class: 'button example', 'data-example': x.id, title: x.about, onclick: () => build(x) }, h('strong', {}, x.name), h('span', { class: 'soft about' }, x.about)));
-    const list = h('ul', { class: 'examples', role: 'tabpanel', id: `examples-${id}`, 'aria-labelledby': `group-${id}`, hidden: at > 0 }, ...examples.filter((x) => x.group === id).map(card));
-    const tab = h('button', { type: 'button', class: 'group-tab', role: 'tab', id: `group-${id}`, 'data-group': id, 'aria-controls': list.id, onclick: () => choose(at) }, name);
-    return { tab, list };
-  });
-  const choose = (chosen: number): void =>
-    made.forEach(({ tab, list }, at) => {
-      attr(tab, 'aria-selected', String(at === chosen));
-      tab.tabIndex = at === chosen ? 0 : -1;
-      attr(list, 'hidden', at !== chosen);
-    });
-  const tabs = h('div', { class: 'group-tabs', role: 'tablist', 'aria-label': 'Examples' }, ...made.map((m) => m.tab));
-  tabs.addEventListener('keydown', (e) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!step) return;
-    const next = (made.findIndex((m) => m.tab.tabIndex === 0) + step + made.length) % made.length;
-    choose(next);
-    made[next]!.tab.focus();
-    e.preventDefault();
-  });
-  choose(0);
-  const el = h(
-    'section',
-    { class: 'invitation', 'aria-label': 'Start' },
-    h('h2', {}, 'Build your first circuit'),
-    h('p', {}, 'Drag a part from the list onto this page, or start from an example.'),
-    tabs,
-    ...made.map((m) => m.list),
-  );
-  const update = (): void => attr(el, 'hidden', editor.circuit.parts.size + editor.circuit.wires.size > 0 || tools.mode.kind !== 'idle');
-  editor.changed.on(update);
-  tools.changed.on(update);
-  update();
+  view.moved.on(place);
   return el;
 }

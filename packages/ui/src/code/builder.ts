@@ -1,6 +1,6 @@
 // Building and uploading: one piece of work at a time, and always clear about which step it is at and which one failed.
 // No page here, so that it can be tested without a browser.
-import type { BoardId, BuildResult, CodeEvent, CodeTools, Finding, Outcome } from '@anu/contract';
+import type { BoardId, BuildIssue, BuildResult, CodeEvent, CodeTools, Finding, Outcome } from '@anu/contract';
 import { Signal } from '../core/signal.ts';
 
 export type Work = 'build' | 'upload' | 'examine' | 'tools';
@@ -14,6 +14,8 @@ export interface Source {
 export interface Uploaded {
   readonly port: string;
   readonly outcome: Outcome;
+  /** A Python program that was only started, and is not kept on the board. */
+  readonly tried?: true;
 }
 
 const textOf = (error: unknown): string => (error instanceof Error && error.message ? error.message : 'Something unexpected went wrong.');
@@ -34,6 +36,8 @@ export class Builder {
   private built: { readonly from: Source; readonly result: BuildResult; readonly debug: boolean } | null = null;
   private building: { readonly answer: Promise<BuildResult>; readonly debug: boolean } | null = null;
   private sent: Uploaded | null = null;
+  /** The Python program that was started last. */
+  private running: Source | null = null;
   private found: readonly Finding[] | null = null;
   private fetched: Outcome | null = null;
   /** Goes up when another project comes, so a build that ends later is known to be the old project's. */
@@ -59,6 +63,10 @@ export class Builder {
   /** Whether the last build is of the code and the board as they are now. */
   get fresh(): boolean {
     return this.built !== null && same(this.built.from, this.source());
+  }
+  /** The last build, when it still is the program for the code and the board as they are now. Never one for debugging. */
+  get ready(): Extract<BuildResult, { ok: true }> | null {
+    return this.fresh && !this.building && !this.built?.debug && this.built?.result.ok ? this.built.result : null;
   }
   /** Whether the last build was one for debugging: a program of its own, which is never the one for a real board. */
   get forDebug(): boolean {
@@ -118,7 +126,7 @@ export class Builder {
   async upload(port: string): Promise<boolean> {
     if (this.doing && this.doing !== 'build') return false;
     // Never the program of a build for debugging: that one is not for a real board.
-    const result = this.fresh && !this.building && !this.built?.debug && this.built?.result.ok ? this.built.result : await this.build();
+    const result = this.ready ?? (await this.build());
     // The build failed: its problems are on the screen, and nothing was sent.
     if (!result.ok) return false;
     const { board } = this.source();
@@ -128,6 +136,38 @@ export class Builder {
     this.found = outcome.ok ? null : (outcome.findings ?? (await this.code.examine(port, board).catch(() => null)));
     this.end();
     return outcome.ok;
+  }
+
+  /**
+   * Python is not built: the files go to the real board as they are. `keep`: they stay there and start with the board.
+   * Answers true when the program is on the board.
+   */
+  async sendPython(port: string, keep: boolean): Promise<boolean> {
+    if (this.doing) return false;
+    const { sketch } = this.source();
+    const files = Object.fromEntries(Object.entries(sketch).filter(([name]) => name.endsWith('.py')));
+    this.startPython();
+    this.begin('upload');
+    const outcome = await (keep ? this.code.savePython(files, port) : this.code.runPython(files, port)).catch((error: unknown): Outcome => ({ ok: false, text: textOf(error) }));
+    this.sent = { port, outcome, ...(keep ? {} : { tried: true }) };
+    this.found = outcome.ok ? null : (outcome.findings ?? null);
+    this.end();
+    return outcome.ok;
+  }
+
+  /** A Python program starts, on a real board or in the circuit. What an earlier one stopped with is forgotten. */
+  startPython(): void {
+    this.running = this.source();
+    this.built = this.sent = this.found = this.fetched = null;
+    this.changed.emit();
+  }
+
+  /** The Python program ended. The errors it stopped with are shown as the mistakes of a build are. */
+  endPython(issues: readonly BuildIssue[]): void {
+    const from = this.running;
+    if (!from || !issues.length) return;
+    this.built = { from, result: { ok: false, reason: 'errors', issues, text: issues.map((i) => i.text).join('\n') }, debug: false };
+    this.changed.emit();
   }
 
   /** Asks the connection doctor. `port` is null when no board was found at all. */
@@ -150,6 +190,7 @@ export class Builder {
   /** Another project: nothing that was built belongs to it. */
   forget(): void {
     this.project++;
+    this.running = null;
     this.built = this.sent = this.found = this.fetched = null;
     this.changed.emit();
   }

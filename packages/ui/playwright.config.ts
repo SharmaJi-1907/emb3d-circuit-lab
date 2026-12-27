@@ -18,6 +18,8 @@ export default defineConfig({
     viewport: { width: 1366, height: 768 },
     colorScheme: 'dark',
     screenshot: 'only-on-failure',
+    // Without this, Chrome on a computer without a graphics card may refuse 3D altogether.
+    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
   },
   webServer: {
     command: `${VITE} build && ${VITE} preview`,

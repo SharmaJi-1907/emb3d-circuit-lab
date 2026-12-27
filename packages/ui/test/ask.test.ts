@@ -65,7 +65,7 @@ function frameFor(n: Netlist, seq: number, warnings: readonly Warning[] = []): F
   put(ids.v1, [-AMPS, AMPS], 9, -AMPS);
   put(ids.r1, [AMPS, -AMPS], 7.2, AMPS);
   put(ids.led, [AMPS, -AMPS], 1.8, AMPS);
-  return { type: 'frame', seq, rev: n.rev, running: true, time: 0.25, rate: 1, volts, amps, meters, glow: new Float32Array(n.parts.length), warnings, scope: null };
+  return { type: 'frame', seq, rev: n.rev, running: true, time: 0.25, rate: 1, volts, amps, meters, glow: new Float32Array(n.parts.length), shown: [], turned: [], warnings, scope: null };
 }
 
 const powerOn = (warnings: readonly Warning[] = []): void => {
@@ -181,7 +181,7 @@ describe('the answers and the real window', () => {
   const sources = (folder: string): string => readdirSync(new URL(folder, import.meta.url)).filter((f) => f.endsWith('.ts')).map((f) => read(`${folder}/${f}`)).join('\n');
 
   it('names only commands that the window has', () => {
-    const code = [read('../src/index.ts'), sources('../src/circuit'), sources('../src/code')].join('\n');
+    const code = [read('../src/index.ts'), sources('../src/circuit'), sources('../src/code'), sources('../src/bench')].join('\n');
     for (const id of GUIDE_COMMANDS) expect(code.includes(`id: '${id}'`), id).toBe(true);
   });
 

@@ -92,7 +92,7 @@ function drawVolts(g: CanvasRenderingContext2D, scene: Scene, live: Live, top: n
   g.lineCap = 'round';
   g.lineJoin = 'round';
   // A little wider than the still wire below, so nothing of it shows at the sides.
-  g.lineWidth = Math.max(0.17, 2.2 / scale);
+  g.lineWidth = Math.max(0.11, 2.2 / scale);
   for (const [step, views] of byStep) {
     g.beginPath();
     for (const { path } of views) strokePath(g, path);

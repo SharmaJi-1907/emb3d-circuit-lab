@@ -1,4 +1,4 @@
-// Our own icons: strokes on a 24 × 24 square, in the colour of the text beside them.
+// Our own icons, one set: strokes on a 24 × 24 square, 1.75 wide with round ends (see `.icon`), in the colour of the text beside them.
 import { svg } from './dom.ts';
 
 const ICONS = {
@@ -27,6 +27,8 @@ const ICONS = {
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',
   up: 'M6 15l6-6 6 6',
+  left: 'M15 6l-6 6 6 6',
+  right: 'M9 6l6 6-6 6',
   down: 'M6 9l6 6 6-6',
   close: 'M6 6l12 12M18 6L6 18',
   info: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 11v6M12 7v.5',
@@ -44,6 +46,18 @@ const ICONS = {
   plot: 'M4 4v16h16M7 15l4-5 3 3 5-7',
   ask: 'M4 4h16v12h-9l-5 4v-4H4zM8 8h8M8 12h5',
   send: 'M4 12l16-8-6 16-2-7z',
+  design: 'M4 6h5v5H4zM15 13h5v5h-5zM9 8.5h4v7h2',
+  library: 'M4 6h16v12H4zM8 10h4v4H8zM15 9v6M6 18v2M10 18v2M14 18v2',
+  learn: 'M12 7c-2-1.5-5-2-8-2v13c3 0 6 .5 8 2 2-1.5 5-2 8-2V5c-3 0-6 .5-8 2zM12 7v13',
+  wave: 'M3 12c3-9 6-9 9 0s6 9 9 0',
+  terminal: 'M4 5h16v14H4zM8 10l2 2-2 2M13 14h3',
+  sheet: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6',
+  pins: 'M8 4h8v16H8zM4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4',
+  sound: 'M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
+  mute: 'M4 10v4h4l5 4V6l-5 4zM16 9.5l5 5M21 9.5l-5 5',
+  split: 'M4 5h16v14H4zM12 5v14',
+  cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
+  go: 'M5 12h14M13 6l6 6-6 6',
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -41,7 +41,9 @@ test('drag a part out of the list; a pin put down on a pin is joined to it', asy
   await expect(page.locator('.pointer-note')).toHaveText('Will be joined here');
   await page.mouse.up();
   await lab.counts(2, 1);
-  await expect(page.getByRole('row', { name: /^1 R1 pin 2/ })).toBeVisible();
+  // The card of the capacitor that was dropped: its pins are behind a tab.
+  await page.locator('[data-card=pins]').click();
+  await expect(page.getByRole('row', { name: /^1\b.*R1 pin 2/ })).toBeVisible();
   // One step, the joining included.
   await page.keyboard.press('Control+z');
   await lab.counts(1, 0);
@@ -88,6 +90,9 @@ test('wires: corners, a junction in the middle of a wire, and a loose end', asyn
   await expect(page.locator('.pointer-note')).toHaveText('Join to R2 pin 2');
   await lab.click([2, 6]);
   await lab.counts(2, 1);
+  // The card of the part that was placed last lies over this corner of the page: Esc puts it away.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.inspector')).toBeHidden();
   // From the middle of that wire to empty paper.
   await lab.drag([8, 3], [12, 3]);
   await lab.counts(2, 3);
@@ -136,6 +141,9 @@ test('zoom keeps the place under the pointer; Space and drag moves the page', as
   expect(Math.abs(after.y - before.y)).toBeLessThan(1);
 
   await lab.canvas.focus();
+  // Without the card of the resistor, which lies over that corner of the page.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.inspector')).toBeHidden();
   await page.keyboard.down('Space');
   await lab.drag([6, 3], [8, 3]);
   await page.keyboard.up('Space');

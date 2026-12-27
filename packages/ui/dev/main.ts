@@ -8,9 +8,6 @@ import type { DebugInfo } from '@anu/contract';
 import debugInfo from '../../sim/test/programs/debug.json?raw';
 import debugHex from '../../sim/test/programs/debug.hex?raw';
 import debugCode from '../../sim/test/programs/debug.ino?raw';
-import blink from '../test/programs/uno-blink.hex?raw';
-import button from '../test/programs/uno-button.hex?raw';
-import knob from '../test/programs/uno-knob.hex?raw';
 
 declare global {
   interface Window {
@@ -19,7 +16,8 @@ declare global {
   }
 }
 
-const BUILT: Readonly<Record<string, string>> = { 'uno-blink': blink, 'uno-button': button, 'uno-knob': knob };
+/** By their file, such as `../test/programs/uno-blink.hex`. */
+const BUILT = import.meta.glob<string>('../test/programs/*.hex', { query: '?raw', import: 'default', eager: true });
 /**
  * A browser cannot build. The programs of the examples were built beforehand, so the real simulator can run those as
  * they are. One more sketch, that of the simulator's debugger tests, was built for debugging too.
@@ -28,7 +26,7 @@ const builtBefore: KnownPrograms = (sketch, board, debug) => {
   if (board !== 'arduino:avr:uno' || Object.keys(sketch).length !== 1) return null;
   if (debug) return sketch[MAIN_SKETCH] === debugCode ? { hex: debugHex, debug: JSON.parse(debugInfo) as DebugInfo } : null;
   const example = EXAMPLES.find((x) => x.code !== undefined && x.code === sketch[MAIN_SKETCH]);
-  return (example && BUILT[example.id]) ?? null;
+  return (example && BUILT[`../test/programs/${example.id}.hex`]) ?? null;
 };
 
 const fake = new URLSearchParams(location.search).get('sim') === 'fake';

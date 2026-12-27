@@ -1,85 +1,186 @@
-/* The window's frame: the top row and the place for the screens. */
+/* The window's frame: the top bar, the rail on the left, the place for the screens, and the status bar. */
 .anu {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template: var(--top-height) minmax(0, 1fr) var(--status-height) / var(--rail-width) minmax(0, 1fr);
+  grid-template-areas:
+    'top top'
+    'rail stage'
+    'status status';
   height: 100vh;
 }
 
 .top {
   display: flex;
+  grid-area: top;
   align-items: center;
-  gap: 12px;
-  padding: 5px 12px;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-right: 10px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
 }
 
 .brand {
-  font-size: 22px;
-  letter-spacing: 0.01em;
+  flex: none;
+  width: var(--rail-width);
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  text-align: center;
 }
+
+.project {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 60px;
+  max-width: 300px;
+  padding-right: var(--space-2);
+}
+
+.project-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unsaved {
+  flex: none;
+  color: var(--warn);
+  font-size: var(--size-small);
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.rule {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-1);
+  background: var(--border);
+}
+
+.run-tools {
+  gap: var(--space-1);
+}
+
+/* The one button with a colour of its own. */
+.run {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 86px;
+  height: 30px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--good);
+  color: var(--on-good);
+  font-weight: 650;
+  transition: background var(--quick);
+}
+
+.run:hover {
+  background: var(--good-hover);
+}
+
+.run-icon {
+  display: inline-flex;
+}
+
+.run .icon {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+/* Looks like a field, is a button: it opens the list of everything. */
+.find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 230px;
+  height: 30px;
+  margin-right: var(--space-1);
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-faint);
+  text-align: left;
+  transition: border-color var(--quick);
+}
+
+.find:hover {
+  border-color: var(--border-strong);
+}
+
+.find span,
+.find kbd {
+  white-space: nowrap;
+}
+
+.find kbd {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  font-size: var(--size-tiny);
+}
+
+/* The rail */
 
 .screens {
   display: flex;
-  gap: 4px;
+  grid-area: rail;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 5px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-panel);
 }
 
 .screen {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  min-width: 76px;
-  padding: 4px 10px 3px;
+  justify-content: center;
+  gap: 4px;
+  height: 52px;
   border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: var(--radius) var(--radius) 0 0;
+  border-radius: 7px;
   background: transparent;
-  font-weight: 600;
-}
-
-.screen .icon {
-  width: 28px;
-  height: 28px;
+  color: var(--text-soft);
+  font-size: var(--size-tiny);
+  transition: background var(--quick);
 }
 
 .screen:hover {
   background: var(--bg-hover);
+  color: var(--text);
 }
 
+/* In front: a filled place, a blue picture and heavier letters, not only another colour. */
 .screen[aria-current='page'] {
-  border-bottom-color: var(--accent);
   background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
 }
 
-.project {
-  display: flex;
-  flex-direction: column;
-  min-width: 90px;
-  max-width: 260px;
-  padding-left: 12px;
-  border-left: 1px solid var(--border);
-}
-
-.project-name {
-  overflow: hidden;
-  font-size: var(--size-big);
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.unsaved {
-  color: var(--warn);
-  white-space: nowrap;
-}
-
-.tools {
-  display: flex;
-  gap: 2px;
+.screen[aria-current='page'] .icon {
+  color: var(--accent);
 }
 
 .stage {
+  grid-area: stage;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -87,17 +188,100 @@
   height: 100%;
 }
 
+/* The status bar */
+
+.status {
+  display: flex;
+  grid-area: status;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  white-space: nowrap;
+}
+
+.status > * {
+  flex: none;
+}
+
+.status .gap {
+  flex: 1;
+}
+
+.status-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: inherit;
+}
+
+.status-button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.status-button .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.status-button[data-level='danger'] {
+  color: var(--danger);
+}
+
+.status-button[data-level='warn'] {
+  color: var(--warn);
+}
+
 .message {
   position: fixed;
   z-index: 5;
-  bottom: 24px;
+  bottom: 40px;
   left: 50%;
   max-width: min(560px, 90vw);
-  padding: 10px 16px;
+  padding: 9px 16px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-big);
   background: var(--bg-raised);
   box-shadow: var(--shadow);
   font-weight: 600;
   transform: translateX(-50%);
+}
+
+/* A message that has a way out: the button stands behind the sentence. */
+.message .button {
+  margin-left: 12px;
+}
+
+/* A narrow window: words that an icon already says make room. */
+@media (max-width: 1180px) {
+  .find {
+    width: 136px;
+  }
+
+  /* The keys are still in the button's tip and in the list of shortcuts. */
+  .find kbd {
+    display: none;
+  }
+
+  [data-top='upload'] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .project {
+    max-width: 180px;
+  }
 }

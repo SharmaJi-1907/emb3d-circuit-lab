@@ -7,6 +7,7 @@ import type { Live } from '../app/live.ts';
 import { themeChanged } from '../app/theme.ts';
 import { attr, h } from '../core/dom.ts';
 import { soon } from '../core/frame.ts';
+import { Signal } from '../core/signal.ts';
 import { fitTo, joinBoxes, SQUARE, toPage, toScreen, zoomAt, type Box, type View } from '../logic/view.ts';
 import type { Scene } from '../logic/scene.ts';
 import { colours } from './colours.ts';
@@ -19,7 +20,7 @@ import type { Paper, Tools } from './tools.ts';
 const MARGIN = 0.25;
 
 /** Pixels at the bottom that the colour legend covers while the power is on. */
-const LEGEND = 36;
+export const LEGEND = 36;
 
 /** What the kept picture was drawn from. */
 interface Kept {
@@ -37,6 +38,11 @@ export class CanvasView implements Paper {
   showVolts = true;
 
   private readonly still: HTMLCanvasElement;
+  private aside = 0;
+  /** The squares got larger or smaller. */
+  readonly zoomed = new Signal();
+  /** The page moved or changed its size on the screen: what lies over it at a part's place has to follow. */
+  readonly moved = new Signal();
   private readonly editor: Editor;
   private readonly live: Live;
   private tools!: Tools;
@@ -49,6 +55,8 @@ export class CanvasView implements Paper {
   private height = 0;
   private ratio = 1;
   private placed = false;
+  /** The view is the one `fit` chose: nobody has zoomed or moved the page by hand since. Then a page that changes its size is fitted again. */
+  private fitted = false;
 
   constructor(editor: Editor, live: Live) {
     this.editor = editor;
@@ -76,6 +84,11 @@ export class CanvasView implements Paper {
     this.editor.changed.on(this.redraw);
   }
 
+  /** 100 is the size the page starts with. */
+  get percent(): number {
+    return Math.round((this.view.scale / SQUARE) * 100);
+  }
+
   get scale(): number {
     return this.view.scale;
   }
@@ -98,6 +111,7 @@ export class CanvasView implements Paper {
   }
 
   panBy(dx: number, dy: number): void {
+    this.fitted = false;
     this.show({ ...this.view, x: this.view.x + dx, y: this.view.y + dy });
   }
 
@@ -105,13 +119,22 @@ export class CanvasView implements Paper {
   zoom(factor: number, client?: { clientX: number; clientY: number }): void {
     const r = this.surface.getBoundingClientRect();
     const at = client ? { x: client.clientX - r.left, y: client.clientY - r.top } : { x: this.width / 2, y: this.height / 2 };
+    this.fitted = false;
     this.show(zoomAt(this.view, at, factor));
+  }
+
+  /** Pixels at the right that something floats over (the card of what is picked): the circuit is shown beside it. */
+  leave(aside: number): void {
+    if (aside === this.aside) return;
+    this.aside = aside;
+    if (this.fitted && this.width) this.fit();
   }
 
   /** Shows the whole circuit. */
   fit(): void {
     const box = sceneBox(this.tools.scene) ?? { left: -10, right: 10, top: -7, bottom: 7 };
-    this.show(fitTo(box, this.width, this.height - LEGEND));
+    this.show(fitTo(box, this.width - this.aside, this.height - LEGEND));
+    this.fitted = true;
   }
 
   keepInSight(p: Point): void {
@@ -127,19 +150,24 @@ export class CanvasView implements Paper {
     const box = joinBoxes(this.tools.scene.parts.filter((p) => ids.has(p.part.id)).map((p) => p.box));
     if (!box) return;
     // What the colour legend covers at the bottom is not in sight.
-    const seen = { ...this.seen(0), bottom: this.toPage({ clientX: 0, clientY: this.surface.getBoundingClientRect().top + this.height - LEGEND }).y };
+    const corner = this.surface.getBoundingClientRect();
+    const free = this.toPage({ clientX: corner.left + this.width - this.aside, clientY: corner.top + this.height - LEGEND });
+    const seen = { ...this.seen(0), right: free.x, bottom: free.y };
     if (box.left >= seen.left && box.right <= seen.right && box.top >= seen.top && box.bottom <= seen.bottom) return;
     // Too big for the window at this zoom: then the whole circuit is shown.
     if (box.right - box.left > seen.right - seen.left || box.bottom - box.top > seen.bottom - seen.top) return this.fit();
     const middle = this.toArea({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 });
-    this.panBy(this.width / 2 - middle.x, (this.height - LEGEND) / 2 - middle.y);
+    this.panBy((this.width - this.aside) / 2 - middle.x, (this.height - LEGEND) / 2 - middle.y);
   }
 
   private show(view: View): void {
+    const zoomed = view.scale !== this.view.scale;
     this.view = view;
     // For tests and for tools that point at the page: where square 0,0 is and how large a square is.
     attr(this.surface, 'data-view', [view.x, view.y, view.scale].map((n) => n.toFixed(2)).join());
     this.redraw();
+    this.moved.emit();
+    if (zoomed) this.zoomed.emit();
   }
 
   /** The part of the page in the window, with a margin as a share of the window's size. */
@@ -153,6 +181,7 @@ export class CanvasView implements Paper {
     const { clientWidth: w, clientHeight: hgt } = this.el;
     // Hidden behind another screen.
     if (!w || !hgt) return;
+    const whole = this.placed && this.wholeInSight();
     const [dx, dy] = [(w - this.width) / 2, (hgt - this.height) / 2];
     [this.width, this.height, this.ratio] = [w, hgt, devicePixelRatio];
     for (const canvas of [this.still, this.surface]) {
@@ -162,11 +191,21 @@ export class CanvasView implements Paper {
     this.kept.width = Math.round(w * (1 + 2 * MARGIN) * this.ratio);
     this.kept.height = Math.round(hgt * (1 + 2 * MARGIN) * this.ratio);
     this.keptOf = null;
-    if (this.placed) this.panBy(dx, dy);
-    else {
+    if (this.placed && !this.fitted) {
+      // The user's own view keeps its middle. Only a circuit that was all there and would now be cut off is fitted again.
+      this.show({ ...this.view, x: this.view.x + dx, y: this.view.y + dy });
+      if (whole && !this.wholeInSight()) this.fit();
+    } else {
       this.placed = true;
       this.fit();
     }
+  }
+
+  private wholeInSight(): boolean {
+    const box = sceneBox(this.tools.scene);
+    if (!box || !this.width) return false;
+    const seen = this.seen(0);
+    return box.left >= seen.left && box.right <= seen.right && box.top >= seen.top && box.bottom <= seen.bottom;
   }
 
   private readonly draw = (): void => {

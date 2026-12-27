@@ -48,7 +48,7 @@ export class Editor {
   get picked(): ReadonlySet<string> {
     return this.selection;
   }
-  /** A pin of the picked part that is looked for, for example from the 3D Boards screen. It goes with the picking. */
+  /** A pin of the picked part that is looked for, for example from the Library screen. It goes with the picking. */
   get marked(): PinMark | null {
     return this.pinMark;
   }

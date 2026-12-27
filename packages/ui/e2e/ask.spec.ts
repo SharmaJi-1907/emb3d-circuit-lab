@@ -117,7 +117,7 @@ test('a calculation is answered with its values, its steps and its sources, with
   await expect(answer.locator('.ask-steps li').first()).toContainText('R = (supply voltage');
   await expect(answer.locator('.ask-sources li').first()).toBeVisible();
   // It is read aloud, and the field is ready for the next question.
-  await expect(page.locator('[role=status]')).toContainText('Answer. Put 180 Ω in series with the LED.');
+  await expect(page.locator('.unseen[role=status]')).toContainText('Answer. Put 180 Ω in series with the LED.');
   await expect(page.locator('.ask-field')).toBeFocused();
   await expect(page.locator('.ask-field')).toHaveValue('');
   // Up brings the question back, Esc empties the field.
@@ -136,11 +136,11 @@ test('a calculation is answered with its values, its steps and its sources, with
 
 test('letters typed into a question are never keys of another screen', async ({ lab, page }) => {
   await openAsk(page);
-  // W draws a wire, P is the power, R turns and M mirrors on the Circuit screen.
+  // W draws a wire, P is the power, R turns and M mirrors on the Design screen.
   await page.keyboard.type('wprm1');
   await expect(page.locator('.ask-field')).toHaveValue('wprm1');
   await expect(page.locator('.screen[aria-current=page]')).toHaveText('Ask');
-  await page.locator('.screens').getByRole('button', { name: 'Circuit', exact: true }).click();
+  await lab.screen('Design').click();
   await expect(page.getByRole('switch', { name: 'Power' })).toHaveAttribute('aria-checked', 'false');
   await lab.counts(0, 0);
 });
@@ -191,13 +191,13 @@ test('the questions to try are answered with one click each', async ({ lab, page
   await expect(page.locator('.ask-field')).toBeFocused();
 });
 
-test('it answers about the open circuit with the values of the Circuit screen, and leads to the part', async ({ lab, page }) => {
+test('it answers about the open circuit with the values of the Design screen, and leads to the part', async ({ lab, page }) => {
   await openAsk(page);
   const empty = await askFor(page, 'what is the current through R1');
   await expect(empty).toHaveAttribute('data-status', 'cannot');
   await expect(empty.locator('.ask-text')).toContainText('empty');
 
-  await page.locator('.screens').getByRole('button', { name: 'Circuit', exact: true }).click();
+  await lab.screen('Design').click();
   await lab.example('led');
   await lab.counts(4, 4);
   await openAsk(page);
@@ -205,7 +205,7 @@ test('it answers about the open circuit with the values of the Circuit screen, a
   await expect(off.locator('.ask-text')).toContainText('Switch the power on first');
 
   await off.locator('[data-action=go]').click();
-  await expect(page.locator('.screen[aria-current=page]')).toHaveText('Circuit');
+  await expect(page.locator('.screen[aria-current=page]')).toHaveText('Design');
   await lab.power(true);
   await openAsk(page);
   const live = await askFor(page, 'what is the current through R1');
@@ -218,9 +218,9 @@ test('it answers about the open circuit with the values of the Circuit screen, a
   const joined = await askFor(page, 'what is R1 connected to');
   await expect(joined.locator('.ask-text')).toContainText('LED1');
 
-  // The button shows the part on the Circuit screen, where the details panel has the same value.
+  // The button shows the part on the Design screen, where the part's card has the same value.
   await live.locator('[data-action=show]').click();
-  await expect(page.locator('.screen[aria-current=page]')).toHaveText('Circuit');
+  await expect(page.locator('.screen[aria-current=page]')).toHaveText('Design');
   await expect(lab.reading('amps')).toHaveText(amps);
 });
 
@@ -229,14 +229,14 @@ test('an answer can open an example and put a part on the circuit', async ({ lab
   const how = await askFor(page, 'how do I open an example');
   await expect(how).toHaveAttribute('data-topic', 'how');
   await how.locator('[data-action=example]').first().click();
-  await expect(page.locator('.screen[aria-current=page]')).toHaveText('Circuit');
+  await expect(page.locator('.screen[aria-current=page]')).toHaveText('Design');
   await lab.counts(4, 4);
 
   await openAsk(page);
   const part = await askFor(page, 'what is a capacitor');
   await expect(part.locator('.ask-text')).toContainText('Stores charge');
   await part.locator('[data-action=place]').click();
-  await expect(page.locator('.screen[aria-current=page]')).toHaveText('Circuit');
+  await expect(page.locator('.screen[aria-current=page]')).toHaveText('Design');
   // The capacitor is in the hand: one click puts it down.
   await lab.click([12, 8]);
   await expect(lab.canvas).toHaveAccessibleName(/^Circuit with 5 parts/);
@@ -271,7 +271,7 @@ for (const [name, width, height] of [
     const top = await page.locator('.ask-answer').first().evaluate((el) => el.getBoundingClientRect().top);
     expect(top).toBeLessThan(height - 120);
     // A long answer about live values, and a question as long as the field takes.
-    await page.locator('.screens').getByRole('button', { name: 'Circuit', exact: true }).click();
+    await lab.screen('Design').click();
     await ledWithPower(lab);
     await openAsk(page);
     await askFor(page, 'what is R1');

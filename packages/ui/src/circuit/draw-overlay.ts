@@ -33,11 +33,11 @@ function drawPicked(g: Pen, scene: Scene, picked: ReadonlySet<string>, scale: nu
   if (!picked.size) return;
   g.strokeStyle = c.pick;
   g.fillStyle = c.pick;
-  g.lineWidth = 1.8 / scale;
+  g.lineWidth = 1.5 / scale;
   for (const { part, box } of scene.parts) {
     if (!picked.has(part.id)) continue;
     outline(g, box, 0.3);
-    g.globalAlpha = 0.1;
+    g.globalAlpha = 0.12;
     g.fill();
     g.globalAlpha = 1;
     g.stroke();

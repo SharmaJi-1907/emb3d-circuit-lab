@@ -38,8 +38,16 @@ describe('writing values', () => {
     expect(formatValue(v, unit)).toBe(text),
   );
 
-  it('gives back the same value when it is read again', () => {
-    fc.assert(
+  it('writes the units of sensors as people do, without k or m in front', () => {
+    expect(formatValue(0.1, 'lux')).toBe('0.1 lux');
+    expect(formatValue(20000, 'lux')).toBe('20000 lux');
+    expect(formatValue(1013, 'hPa')).toBe('1013 hPa');
+    expect(formatValue(0.5, 'cm')).toBe('0.5 cm');
+    expect(formatValue(2000, 'm')).toBe('2000 m');
+  });
+
+  it('gives back the same value when it is read again', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 999_999 }), fc.integer({ min: -12, max: 5 }), (n, power) => {
         const v = Number(`${n}e${power}`);
         expect(value(valueText(v, 'Ω'))).toBeCloseTo(v, 15 - Math.ceil(Math.log10(v)) < 0 ? 0 : Math.min(20, 11 - Math.ceil(Math.log10(v))));

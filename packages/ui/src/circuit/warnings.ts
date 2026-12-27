@@ -16,8 +16,9 @@ export class Warnings {
   /** A new warning, for the live region. */
   readonly appeared = new Signal<string>();
   readonly chosen = new Signal<readonly string[]>();
+  /** How many there are now, and how bad the worst one is. */
+  readonly counted = new Signal<{ readonly count: number; readonly worst: WarningLevel | null }>();
   private readonly list = h('ul', { class: 'warnings-list' });
-  private readonly count = h('span', { class: 'count' });
   private readonly calm = h('p', { class: 'soft' });
   private readonly editor: Editor;
   private readonly live: Live;
@@ -27,7 +28,7 @@ export class Warnings {
   constructor(editor: Editor, live: Live) {
     this.editor = editor;
     this.live = live;
-    this.el = h('section', { class: 'warnings', 'aria-label': 'Warnings' }, h('div', { class: 'panel-head' }, h('h2', {}, 'Warnings'), this.count), h('div', { class: 'scroll' }, this.calm, this.list));
+    this.el = h('section', { class: 'warnings', 'aria-label': 'Warnings' }, h('div', { class: 'scroll' }, this.calm, this.list));
     live.changed.on(() => this.update());
     live.stateChanged.on(() => this.update());
     this.update();
@@ -42,8 +43,8 @@ export class Warnings {
     const mark = JSON.stringify(warnings);
     if (mark === this.shown) return;
     this.shown = mark;
-    setText(this.count, warnings.length ? String(warnings.length) : '');
     const sorted = [...warnings].sort((a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level));
+    this.counted.emit({ count: sorted.length, worst: sorted[0]?.level ?? null });
     this.list.replaceChildren(...sorted.map((w) => this.row(w)));
     const keys = new Set(sorted.map((w) => `${w.code} ${w.parts.join()}`));
     for (const w of sorted) if (!this.known.has(`${w.code} ${w.parts.join()}`)) this.appeared.emit(`${LEVELS[w.level][0]}: ${w.text}`);

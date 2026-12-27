@@ -2,7 +2,7 @@
 //
 // A frame is numbered by net, and net numbers change with the circuit. So each circuit sent keeps its own net numbers,
 // and a frame is only used when it answers the last circuit sent.
-import type { Circuit, DebugInfo, DebugStop, End, Frame, FromSim, Netlist, ScopeSetup, SimLink, SourceLine, ToSim } from '@anu/contract';
+import type { BoardProgram, Circuit, DebugInfo, DebugStop, End, Frame, FromSim, Netlist, ScopeSetup, SimLink, SourceLine, ToSim } from '@anu/contract';
 import { Meter, METER_VALUES, pinOffsets, SIM_PROTOCOL } from '@anu/contract';
 import { endKey, netsOf, type Nets } from '@anu/document';
 import { soon } from '../core/frame.ts';
@@ -25,6 +25,7 @@ interface Shown extends Sent {
   readonly wires: ReadonlyMap<string, number>;
 }
 
+export type ProgramState = Extract<FromSim, { type: 'program-state' }>['state'];
 export type ScopeSettings = Pick<ScopeSetup, 'window' | 'trigger'>;
 
 /** If a circuit gets no answer in this time, the next one is sent anyway. */
@@ -39,6 +40,8 @@ export class Live {
   readonly printed = new Signal<{ readonly part: string; readonly text: string }>();
   /** A program could not be started on its board. The text is for the user. */
   readonly programFailed = new Signal<{ readonly part: string; readonly text: string }>();
+  /** A Python program on a virtual board stopped with an error. */
+  readonly programError = new Signal<Extract<FromSim, { type: 'program-error' }>>();
   /** A program that is being debugged stopped at a line, or is no longer stopped. See `halted`. */
   readonly debugChanged = new Signal();
   /** A pause was asked for and the program could not be paused: it is not running (its board has no power). */
@@ -68,7 +71,9 @@ export class Live {
   private scopeSent = '';
   private readonly held = new Set<string>();
   /** The program on each virtual board. Kept here too, because a simulator that had to start again has lost them. */
-  private readonly programs = new Map<string, { readonly hex: string; readonly name: string; readonly debug?: DebugInfo }>();
+  private readonly programs = new Map<string, { readonly program: BoardProgram; readonly name: string }>();
+  /** What the simulator last said about each program. */
+  private readonly states = new Map<string, ProgramState>();
   /** The lines at which the program of each board stops. Kept here too, like the programs. */
   private readonly stops = new Map<string, readonly SourceLine[]>();
   private stoppedAt: { readonly part: string; readonly at: DebugStop } | null = null;
@@ -83,8 +88,8 @@ export class Live {
       down: (text) => this.stop(text),
     });
     editor.changed.on((changes) => {
-      // Typing code changes no circuit.
-      if (changes.length && changes.every((c) => c.table === 'sketch')) return;
+      // Typing code changes no circuit, and neither does moving a part on the breadboard.
+      if (changes.length && changes.every((c) => c.table === 'sketch' || c.table === 'bench')) return;
       for (const part of this.programs.keys()) if (!editor.circuit.parts.has(part)) this.setProgram(part, null);
       this.behind = true;
       this.offer();
@@ -169,19 +174,22 @@ export class Live {
     return [...this.held].join();
   }
 
-  /** Puts a built program on a virtual board, or takes it off with null. `name` is what the user calls it. */
-  setProgram(part: string, hex: string | null, name = '', debug?: DebugInfo): void {
-    if (hex === null) {
+  /** Puts a program on a virtual board, or takes it off with null. A text is Intel HEX. `name` is what the user calls it. */
+  setProgram(part: string, given: string | BoardProgram | null, name = '', debug?: DebugInfo): void {
+    const program = typeof given === 'string' ? ({ kind: 'hex', hex: given, ...(debug ? { debug } : {}) } as const) : given;
+    this.states.delete(part);
+    if (program === null) {
       if (!this.programs.delete(part)) return;
-    } else this.programs.set(part, { hex, name, ...(debug ? { debug } : {}) });
+    } else this.programs.set(part, { program, name });
     // With the power off the simulator may not know the board yet. It gets the program when the power comes on.
-    if (this.up && (this.power || hex === null)) this.link.send(programFor(part, hex, debug));
+    if (this.up && (this.power || program === null)) this.link.send(programFor(part, program));
     if (this.stoppedAt?.part === part) this.letGo();
     this.stateChanged.emit();
   }
   /** What the debugger knows about the program on a board, or undefined when that program was not built for debugging. */
   debugOn(part: string): DebugInfo | undefined {
-    return this.programs.get(part)?.debug;
+    const program = this.programs.get(part)?.program;
+    return program?.kind === 'hex' ? program.debug : undefined;
   }
 
   /** The lines at which the program of a board stops, before it runs them. */
@@ -197,7 +205,7 @@ export class Live {
 
   /** Goes on, takes a step, or pauses a program that is being debugged. The circuit stops and goes with it. */
   debug(part: string, act: Extract<ToSim, { type: 'debug' }>['act']): void {
-    if (!this.power || !this.up || !this.programs.get(part)?.debug) return;
+    if (!this.power || !this.up || !this.debugOn(part)) return;
     this.link.send({ type: 'debug', part, act });
     this.pausing = act === 'pause' ? part : null;
     if (act === 'pause') return;
@@ -214,6 +222,11 @@ export class Live {
   /** The name of the program on a board, or undefined when it has none. */
   programOn(part: string): string | undefined {
     return this.programs.get(part)?.name;
+  }
+
+  /** Whether a program is still being put on its board, runs, or came to its end. Undefined: the simulator has not said, or the power is off. */
+  programState(part: string): ProgramState | undefined {
+    return this.power ? this.states.get(part) : undefined;
   }
 
   /** The programs on the boards, as one word: it changes when one of them does. */
@@ -265,7 +278,18 @@ export class Live {
       return;
     }
     if (message.type === 'serial-out') {
-      if (this.power) this.printed.emit(message);
+      // The simulator tells the state of a new program before its first text. What comes earlier is from the program before.
+      if (this.power && this.states.has(message.part)) this.printed.emit(message);
+      return;
+    }
+    if (message.type === 'program-state') {
+      if (!this.programs.has(message.part)) return;
+      this.states.set(message.part, message.state);
+      this.stateChanged.emit();
+      return;
+    }
+    if (message.type === 'program-error') {
+      if (this.power && this.programs.has(message.part)) this.programError.emit(message);
       return;
     }
     if (message.type === 'program-failed') {
@@ -274,7 +298,7 @@ export class Live {
       return;
     }
     if (message.type === 'stopped') {
-      if (!this.power || !this.programs.get(message.part)?.debug) return;
+      if (!this.power || !this.debugOn(message.part)) return;
       if (!message.at && !this.stoppedAt && this.pausing === message.part) this.notPaused.emit();
       this.pausing = null;
       this.stoppedAt = message.at && { part: message.part, at: message.at };
@@ -342,7 +366,8 @@ export class Live {
     this.offer();
     // Every program starts from its beginning when the power comes on.
     for (const [part, lines] of this.stops) this.link.send({ type: 'stops', part, lines });
-    for (const [part, { hex, debug }] of this.programs) this.link.send(programFor(part, hex, debug));
+    this.states.clear();
+    for (const [part, { program }] of this.programs) this.link.send(programFor(part, program));
     this.letGo();
     this.link.send({ type: 'speed', value: this.pace });
     this.link.send({ type: 'reset' });
@@ -414,7 +439,8 @@ export class Live {
   }
 }
 
-const programFor = (part: string, hex: string | null, debug: DebugInfo | undefined): ToSim => ({ type: 'program', part, hex, ...(debug ? { debug } : {}) });
+const programFor = (part: string, program: BoardProgram | null): ToSim =>
+  program === null || program.kind === 'hex' ? { type: 'program', part, hex: program?.hex ?? null, ...(program?.debug ? { debug: program.debug } : {}) } : { type: 'program', part, program };
 
 function slotOf(from: { offsets: ReadonlyMap<string, number> }, editor: Editor, part: string, pin: string): number | undefined {
   const base = from.offsets.get(part);

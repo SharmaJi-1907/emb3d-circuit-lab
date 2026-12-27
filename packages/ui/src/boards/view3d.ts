@@ -1,8 +1,7 @@
-// The 3D view of a board: the picture, the camera that the user turns, and what is under the pointer.
-// This file and what it uses are loaded only when the 3D Boards screen is opened, because Three.js is large.
+// The 3D view of a board or a part: the picture, the camera that the user turns, and what is under the pointer.
+// This file and what it uses are loaded only when the Library screen is opened, because Three.js is large.
 //
 // A picture is drawn only when something changed: the view, the size, the marks or a light.
-import type { BoardDef } from '@anu/contract';
 import {
   CanvasTexture,
   DirectionalLight,
@@ -31,11 +30,14 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { calmMotion } from '../app/theme.ts';
 import { soon } from '../core/frame.ts';
 import { WheelKind } from '../logic/view.ts';
+import type { Item } from './items.ts';
+import type { Labels } from './labels.ts';
 import { makeLook, readPalette, type Look } from './look.ts';
-import { buildBoard, type BoardLight, type BoardModel, type MaskColour } from './model.ts';
+import { build3d, type Model3d, type PinSpot } from './model3d.ts';
+import type { BoardLight, MaskColour } from './model.ts';
 import { between, eyeOf, FOV, moved, sameView, turned, upOf, viewOf, zoomed, type Orbit, type ViewName } from './orbit.ts';
 import { paintFloor, paintTag } from './paint.ts';
-import { hit, toWorld, type Target } from './shape.ts';
+import { hit, type Target } from './shape.ts';
 
 export interface View3dEvents {
   /** The pointer is over a pin, over a part of the board, or over neither. `x` and `y` are in the window. */
@@ -45,8 +47,10 @@ export interface View3dEvents {
 }
 
 export interface View3d {
-  /** Shows a board, from the start view. */
-  show(board: BoardDef, colour: MaskColour): void;
+  /** Shows a board or a part, from the start view. */
+  show(item: Item, colour: MaskColour): void;
+  /** The names of the pins round the model, or none. */
+  names(on: boolean): void;
   /** The picked pin, with its name tag. */
   mark(pin: string | null): void;
   /** The pin that is pointed at, here or in the table. */
@@ -74,7 +78,7 @@ const CLICK = 4;
  * so the picture is drawn with far fewer of them while the board is being turned, and sharp again when it rests.
  * The room that metal mirrors is left out as well: making it alone takes such a computer several seconds.
  */
-export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft = false): View3d {
+export function makeView3d(canvas: HTMLCanvasElement, labels: Labels, events: View3dEvents, soft = false): View3d {
   const renderer = new WebGLRenderer({ canvas, antialias: !soft, powerPreference: 'high-performance' });
   const dots = soft ? 1 : Math.min(devicePixelRatio, 2);
   let dotsNow = dots;
@@ -137,7 +141,9 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
   scene.add(tag);
 
   let look: Look | null = null;
-  let model: BoardModel | null = null;
+  let item: Item | null = null;
+  let model: Model3d | null = null;
+  let named = true;
   let backdrop: Texture | null = null;
   let colour: MaskColour = 'green';
   let orbit: Orbit = viewOf('start', [0, 0, 0], 50, 1);
@@ -171,17 +177,21 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
     tagFor = '';
   };
 
-  const build = (board: BoardDef): void => {
+  const build = (next: Item): void => {
     const started = performance.now();
     if (model) {
-      scene.remove(model.group);
+      scene.remove(model.object);
       model.dispose();
     }
-    model = buildBoard(board, look!, colour, sharp);
-    scene.add(model.group);
+    item = next;
+    model = look && build3d(next, look, colour, sharp);
+    if (!model) return;
+    scene.add(model.object);
     const { min, max } = model.bounds;
     middle = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
-    radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
+    // The names stand round a part, and need room in the picture too.
+    radius = (Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2) * (next.board ? 1 : 1.3);
+    for (const mesh of [pointed, marked]) mesh.scale.setScalar(Math.min(1, Math.max(0.35, radius / 32)));
     floor.position.set(middle[0], min[1] - 0.05, middle[2]);
     floor.scale.setScalar(radius * 8);
     // The light comes from the upper left, as on a desk lamp, and its shadow box holds just the board.
@@ -192,21 +202,35 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
     [cam.left, cam.right, cam.top, cam.bottom, cam.near, cam.far] = [-radius * 1.3, radius * 1.3, radius * 1.3, -radius * 1.3, radius * 0.2, radius * 5];
     cam.updateProjectionMatrix();
     renderer.shadowMap.needsUpdate = true;
-    canvas.dataset.board = board.id;
+    canvas.dataset.board = next.id;
     canvas.dataset.pieces = String(model.pieces);
     canvas.dataset.built = (performance.now() - started).toFixed(1);
   };
 
   /** Where a pin is touched: its upper end, or its lower end when the board is seen from below. */
-  const endOf = (pin: string): Vector3 | null => {
-    const shape = model?.shapes.find((s) => s.pin.id === pin);
-    if (!shape || !model) return null;
-    const below = orbit.tilt > Math.PI / 2 && shape.style === 'strip';
-    return new Vector3(...toWorld(model.board, shape.pin.x, shape.pin.y, below ? shape.bottom : shape.top + 0.06));
+  const endOf = (pin: PinSpot): Vector3 => new Vector3(...(orbit.tilt > Math.PI / 2 ? pin.bottom : pin.top));
+  /** Where a point is in the picture. */
+  const onScreen = (at: Vector3): readonly [x: number, y: number, depth: number] => {
+    const p = at.clone().project(camera);
+    return [((p.x + 1) / 2) * size[0], ((1 - p.y) / 2) * size[1], p.z];
+  };
+  const home = (): ViewName => (item?.board ? 'start' : 'part');
+  const placeNames = (): void => {
+    if (!model || !named) return;
+    const asks = model.pins.map((pin) => {
+      const at = endOf(pin);
+      const [x, y, depth] = onScreen(at);
+      const [ox, oy] = onScreen(at.add(new Vector3(...pin.out)));
+      return { id: pin.id, x, y, out: [ox - x, oy - y] as const, depth };
+    });
+    // The picked pin has its name first, then those in front of the others.
+    asks.sort((a, b) => Number(b.id === markedPin) - Number(a.id === markedPin) || a.depth - b.depth);
+    labels.place(asks, size);
   };
 
   const place = (mesh: Mesh, pin: string | null): Vector3 | null => {
-    const at = pin === null ? null : endOf(pin);
+    const spot = model?.pins.find((p) => p.id === pin);
+    const at = spot ? endOf(spot) : null;
     mesh.visible = at !== null;
     if (at) mesh.position.copy(at);
     // The rings face the viewer, so they are round from every side.
@@ -229,7 +253,7 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       // The first picture, and any picture before the user has changed the view, shows the whole board.
-      if (first) orbit = viewOf('start', middle, radius, aspect());
+      if (first) orbit = viewOf(home(), middle, radius, aspect());
     }
     if (glide) {
       const t = Math.min(1, (performance.now() - glide.start) / GLIDE);
@@ -243,12 +267,14 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
     camera.near = Math.max(0.5, orbit.distance - radius * 3);
     camera.far = orbit.distance + radius * 6;
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
 
     place(pointed, pointedPin === markedPin ? null : pointedPin);
     const at = place(marked, markedPin);
-    tag.visible = at !== null;
+    // With all the names round the model, the picked one is marked among them.
+    tag.visible = at !== null && !named;
     if (at && markedPin !== null) {
-      const name = model.shapes.find((s) => s.pin.id === markedPin)?.pin.name ?? '';
+      const name = item?.pins.find((p) => p.id === markedPin)?.name ?? '';
       if (name !== tagFor) {
         tag.material.map?.dispose();
         const [picture, wide] = paintTag(name, look.palette);
@@ -261,6 +287,7 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
       tag.position.copy(at);
     }
 
+    placeNames();
     const started = performance.now();
     renderer.render(scene, camera);
     // For the tests, and for measuring by hand: what the picture shows, how many were drawn and how long the last one took.
@@ -269,8 +296,7 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
     canvas.dataset.drawn = String(++draws);
     canvas.dataset.ms = (performance.now() - started).toFixed(1);
     canvas.dataset.memory = `${renderer.info.memory.geometries},${renderer.info.memory.textures}`;
-    const spot = at?.clone().project(camera);
-    canvas.dataset.markedAt = spot ? `${Math.round(((spot.x + 1) / 2) * w)},${Math.round(((1 - spot.y) / 2) * h)}` : '';
+    canvas.dataset.markedAt = at ? onScreen(at).slice(0, 2).map(Math.round).join() : '';
   };
 
   const go = (to: Orbit, glides = true): void => {
@@ -387,20 +413,28 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
   applyColours();
 
   return {
-    show(board, mask) {
+    show(next, mask) {
       colour = mask;
-      build(board);
+      build(next);
+      labels.show(next.pins);
       [markedPin, pointedPin] = [null, null];
-      go(viewOf('start', middle, radius, aspect()), false);
+      go(viewOf(home(), middle, radius, aspect()), false);
     },
     mark(pin) {
       if (pin === markedPin) return;
       markedPin = pin;
+      labels.mark(pin);
       redraw();
     },
     point(pin) {
       if (pin === pointedPin) return;
       pointedPin = pin;
+      labels.point(pin);
+      redraw();
+    },
+    names(on) {
+      named = on;
+      labels.el.hidden = !on;
       redraw();
     },
     lights(level) {
@@ -413,14 +447,13 @@ export function makeView3d(canvas: HTMLCanvasElement, events: View3dEvents, soft
       }
       if (changed) redraw();
     },
-    view: (name) => go(viewOf(name, middle, radius, aspect())),
+    view: (name) => go(viewOf(name === 'start' ? home() : name, middle, radius, aspect())),
     zoom: (factor) => go(zoomed(glide?.to ?? orbit, factor, radius)),
     themed() {
-      const board = model?.board;
       const levels = new Map(model?.lights.map((l) => [l.solid, l.level]));
       applyColours();
-      if (!board) return;
-      build(board);
+      if (!item) return;
+      build(item);
       for (const light of model?.lights ?? []) light.level = levels.get(light.solid) ?? 0;
       redraw();
     },

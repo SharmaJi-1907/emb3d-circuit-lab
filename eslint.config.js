@@ -44,7 +44,7 @@ export default [
   /* ── Tests and config ─────────────────────────────────────────── */
   // Test callbacks passed to page.evaluate() run in the browser, so both sets apply.
   {
-    files: ['tests/**/*.js', '*.config.js', 'apps/**/*.mjs', 'packages/*/test/**/*.mjs'],
+    files: ['tests/**/*.js', '*.config.js', 'apps/**/*.mjs', 'packages/*/test/**/*.mjs', 'packages/*/dev/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
     },
