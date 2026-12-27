@@ -1,0 +1,29 @@
+{
+  "name": "@anu/desktop",
+  "productName": "Anu",
+  "desktopName": "anu.desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A free, offline electronics lab: draw a circuit, see it work",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/SharmaJi-1907/emb3d-circuit-lab",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && node start.mjs",
+    "package": "node build.mjs && electron-builder --linux deb AppImage --publish never",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@anu/build": "0.1.0",
+    "@anu/contract": "0.1.0",
+    "@anu/devices": "0.1.0",
+    "@anu/document": "0.1.0",
+    "@anu/parts": "0.1.0",
+    "@anu/sim": "0.1.0",
+    "@anu/ui": "0.1.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
