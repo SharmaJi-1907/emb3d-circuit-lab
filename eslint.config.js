@@ -8,9 +8,9 @@ export default [
 
   js.configs.recommended,
 
-  /* ── App code ─────────────────────────────────────────────────── */
+  /* ── Website demo ─────────────────────────────────────────────────── */
   {
-    files: ['src/**/*.js'],
+    files: ['apps/website/src/**/*.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -30,7 +30,7 @@ export default [
   // The 4 public globals, each set on window in one place (ADR 0003).
   // The app code reads them by bare name.
   {
-    files: ['src/app/**/*.js', 'src/ui/**/*.js', 'src/views/**/*.js', 'src/services/**/*.js', 'src/utils/**/*.js'],
+    files: ['apps/website/src/{app,ui,views,services,utils}/**/*.js'],
     languageOptions: {
       globals: {
         CircuitApp: 'readonly',
@@ -44,7 +44,7 @@ export default [
   /* ── Tests and config ─────────────────────────────────────────── */
   // Test callbacks passed to page.evaluate() run in the browser, so both sets apply.
   {
-    files: ['tests/**/*.js', '*.config.js', 'apps/**/*.mjs', 'packages/*/test/**/*.mjs', 'packages/*/dev/**/*.mjs'],
+    files: ['apps/website/tests/**/*.js', '**/*.config.js', 'apps/**/*.mjs', 'packages/*/test/**/*.mjs', 'packages/*/dev/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
     },

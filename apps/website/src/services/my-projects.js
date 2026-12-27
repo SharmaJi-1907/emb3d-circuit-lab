@@ -18,7 +18,7 @@ export function loadMyProjects() {
 }
 
 // Returns false when the browser will not store it (private mode, storage full),
-// so the screen can say so. A service shows no messages itself (docs/planning/ARCHITECTURE.md).
+// so the screen can say so. A service shows no messages itself.
 export function saveMyProjects(list) {
   try {
     localStorage.setItem(MY_PROJECTS_KEY, JSON.stringify(list));
