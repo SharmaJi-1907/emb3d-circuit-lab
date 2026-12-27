@@ -1,6 +1,6 @@
 # 0007 — AI assistant: admin-approved access, then our own model
 
-- **Status:** Accepted (2026-09-19)
+- **Status:** Accepted (2026-09-19) **Replaced on 2026-12-26 by [ADR 0015](0015-local-ai.md).**
 - **Date:** 2026-09-18
 
 ## Context

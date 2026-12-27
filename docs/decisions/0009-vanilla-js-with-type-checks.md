@@ -1,6 +1,6 @@
 # 0009 — Stay on vanilla JS, add type checks with JSDoc
 
-- **Status:** Accepted (2026-09-19)
+- **Status:** Accepted (2026-09-19) **Replaced on 2026-12-26 by [ADR 0011](0011-electron-and-typescript.md).**
 - **Date:** 2026-09-19
 
 ## Context

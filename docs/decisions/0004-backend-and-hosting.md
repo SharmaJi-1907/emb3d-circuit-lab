@@ -1,6 +1,6 @@
 # 0004 — Backend, hosting and login
 
-- **Status:** Accepted (2026-09-19). Revised 2026-09-18 with the owner's answers.
+- **Status:** Accepted (2026-09-19). Revised 2026-09-18 with the owner's answers. **Replaced on 2026-12-26 by [ADR 0010](0010-anu-desktop-app.md).**
 - **Date:** 2026-09-18
 
 ## Context

@@ -1,5 +1,7 @@
 # Roadmap: from demo to a real product
 
+> **Replaced on 2026-12-26 by [ANU_PLAN.md](ANU_PLAN.md).** This is the old plan for the website, kept for its history and research. Do not build from it.
+
 _Started 2026-09-18, after the #32 audit. Status: **draft, under discussion**. Nothing here is built yet. [FIX_PLAN.md](../archive/FIX_PLAN.md) is finished, so the app is stable; this plan is about making it **useful**, then opening it to everyone._
 
 Contents: [Where we are](#where-we-are) · [What we need](#what-we-need) · [What the research found](#what-the-research-found) · [How the system fits together](#how-the-system-fits-together) · [Free tier now, room to grow](#free-tier-now-room-to-grow) · [Login](#login) · [Pages](#pages) · [Admin panel](#admin-panel) · [Decisions](#decisions) · [Phases](#phases) · [Open questions](#open-questions)
