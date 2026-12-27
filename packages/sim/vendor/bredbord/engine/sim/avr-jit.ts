@@ -1,4 +1,4 @@
-// Runs an ATmega328P's program fast. avr8js decodes every instruction each time it comes round, which on an
+// Runs the program of an ATmega328P or ATmega2560 fast. avr8js decodes every instruction each time it comes round, which on an
 // ordinary laptop is slower than the chip itself; here a stretch of code that's run a few times is translated
 // into a JavaScript function, which the browser compiles, and is then called instead.
 //
@@ -17,8 +17,6 @@ import { avrInstruction, type CPU } from 'avr8js';
 const SREG = 0x5f;
 const SPL = 0x5d;
 const SPH = 0x5e;
-/** Registers, then the peripherals; memory from here up. */
-const RAM = 0x100;
 const RETI = 0x9518;
 const SLEEP = 0x9588;
 /** Bit 0 of the sleep mode register lets it sleep. */
@@ -26,8 +24,8 @@ const SMCR = 0x53;
 /** Instructions in one trace at most, and how often code has to come round to be worth translating. */
 const LONGEST = 40;
 const WARM = 16;
-/** How far the stack can move in a trace: a call pushes two bytes. */
-const STACK_ROOM = LONGEST * 2 + 2;
+/** How far the stack can move in a trace: a call pushes two bytes, or three with more than 128 KB of program. */
+const STACK_ROOM = LONGEST * 3 + 3;
 
 const twoWords = (op: number): boolean => (op & 0xfc0f) === 0x9000 || (op & 0xfe0c) === 0x940c;
 
@@ -62,20 +60,24 @@ export function instruction(cpu: CPU): void {
     data[SREG] = (data[SREG] & ~2) | (data[0] | data[1] ? 0 : 2);
   } else {
     avrInstruction(cpu);
+    // A return with three bytes goes wrong where the lower two are 0, or off the end of memory.
+    if (cpu.pc22Bits && (op === 0x9508 || op === RETI))
+      cpu.pc = (data[cpu.SP - 2] << 16) | (data[cpu.SP - 1] << 8) | data[cpu.SP];
     // CBI takes as long as SBI.
     if ((op & 0xff00) === 0x9800) cpu.cycles++;
     // Back past the start of the flash is round to its end.
     if (cpu.pc < 0) cpu.pc += progMem.length;
     // A return with the stack off the end of memory, in a program that has crashed: nothing's there to read.
     if (Number.isNaN(cpu.pc)) cpu.pc = (((data[cpu.SP - 1] | 0) << 8) | (data[cpu.SP] | 0)) % progMem.length;
+    if (cpu.pc >= progMem.length) cpu.pc %= progMem.length;
   }
 }
 
-/** The clock events and interrupts due after an instruction; the chip takes four cycles to answer one. */
+/** The clock events and interrupts due after an instruction; the chip takes four cycles to answer one, or five with three bytes to put away. */
 export function tick(cpu: CPU): void {
   const enabled = cpu.data[SREG] & 0x80;
   cpu.tick();
-  if (enabled && !(cpu.data[SREG] & 0x80)) cpu.cycles += 2;
+  if (enabled && !(cpu.data[SREG] & 0x80)) cpu.cycles += cpu.pc22Bits ? 3 : 2;
 }
 
 interface Trace {
@@ -110,6 +112,8 @@ class Translator {
     private readonly start: number,
     /** Instructions that read a port's pins, which a trace may start with but not run on to. */
     private readonly looks: Uint8Array,
+    /** Registers, then the peripherals; memory from here up. */
+    private readonly ram: number,
     /** The same for instructions somebody is to be asked about before they run (`ProgramWatch`). */
     private readonly marks: Uint8Array | null = null,
   ) {}
@@ -191,7 +195,7 @@ class Translator {
   private stack(pc: number): string {
     if (!this.sp) {
       this.sp = this.name(`d[${SPL}]|d[${SPH}]<<8`);
-      this.out.push(`if(${this.sp}<${RAM + STACK_ROOM}){${this.leave(pc)}return}`);
+      this.out.push(`if(${this.sp}<${this.ram + STACK_ROOM}){${this.leave(pc)}return}`);
     }
     return this.sp;
   }
@@ -250,7 +254,7 @@ class Translator {
 
   /** An address a pointer gives, once it's known to be in memory. */
   private inRam(address: string, pc: number): void {
-    this.out.push(`if(${address}<${RAM}){${this.leave(pc)}return}`);
+    this.out.push(`if(${address}<${this.ram}){${this.leave(pc)}return}`);
   }
 
   /** Translates from the start on; null if there's nothing it can do there. */
@@ -426,7 +430,7 @@ class Translator {
       case 0xd: {
         const target = next + ((op & 0x7ff) - (op & 0x800 ? 0x800 : 0));
         if (op & 0x1000) this.call(next, pc);
-        takes(op & 0x1000 ? 3 : 2);
+        takes(op & 0x1000 ? this.far(3) : 2);
         return (target + progMem.length) % progMem.length;
       }
       case 0xe:
@@ -457,10 +461,16 @@ class Translator {
     return address === SPL ? `${this.stack(pc)}&255` : `${this.stack(pc)}>>8`;
   }
 
+  /** A call or a return with three bytes on the stack takes a cycle more. */
+  private far(cycles: number): number {
+    return this.cpu.pc22Bits ? cycles + 1 : cycles;
+  }
+
   private call(back: number, pc: number): void {
     const sp = this.stack(pc);
-    this.out.push(`d[${sp}]=${back & 255};d[${sp}-1]=${back >> 8};`);
-    this.moveStack(`${sp}-2`);
+    const long = this.cpu.pc22Bits;
+    this.out.push(`d[${sp}]=${back & 255};d[${sp}-1]=${(back >> 8) & 255};${long ? `d[${sp}-2]=${back >> 16};` : ''}`);
+    this.moveStack(`${sp}-${long ? 3 : 2}`);
     this.returns.push(back);
   }
 
@@ -485,9 +495,9 @@ class Translator {
       const how = op & 15;
       if (how === 0) {
         const address = progMem[next];
-        if (address < RAM) {
+        if (address < this.ram) {
           if (address < 32) return null;
-          return write ? (use.store(address, this.r(d), 0, 2) ?? null) : use.peripheral(address, d, 1, 2);
+          return write ? use.store(address, this.r(d), 1, 2) : use.peripheral(address, d, 1, 2);
         }
         if (write) this.out.push(`d[${address}]=${this.r(d)};`);
         else this.set(d, `d[${address}]|0`);
@@ -516,7 +526,8 @@ class Translator {
       }
       const pointer = how >= 12 ? 26 : how >= 8 ? 28 : 30;
       const step = how & 3;
-      if (step === 3 || (step === 0 && how !== 12)) return null;
+      // ELPM too: only a chip with more than 64 KB of program has it.
+      if (step === 3 || (step === 0 && how !== 12) || how === 6) return null;
       const was = this.word(pointer);
       const at = step === 2 ? this.name(`${was}-1&65535`) : was;
       this.inRam(at, pc);
@@ -574,10 +585,10 @@ class Translator {
         case 13:
         case 14:
         case 15: {
-          const target = progMem[next] % progMem.length;
-          if (op & 0x01f1) return null;
+          const target = (((op & 1) << 16) | progMem[next]) % progMem.length;
+          if (op & (this.cpu.pc22Bits ? 0x01f0 : 0x01f1)) return null;
           if (op & 2) this.call(next + 1, pc);
-          takes(op & 2 ? 4 : 3);
+          takes(op & 2 ? this.far(4) : 3);
           return target;
         }
         case 8:
@@ -598,9 +609,11 @@ class Translator {
           if (op === 0x9508 || op === RETI) {
             if (op === RETI && !first) return null;
             const sp = this.stack(pc);
-            const to = this.name(`(d[${sp}+1]<<8|d[${sp}+2])%${progMem.length}`);
-            this.moveStack(`${sp}+2`);
-            takes(4);
+            const long = this.cpu.pc22Bits;
+            const top = long ? `d[${sp}+1]<<16|d[${sp}+2]<<8|d[${sp}+3]` : `d[${sp}+1]<<8|d[${sp}+2]`;
+            const to = this.name(`(${top})%${progMem.length}`);
+            this.moveStack(`${sp}+${long ? 3 : 2}`);
+            takes(this.far(4));
             const expected = this.returns.pop();
             if (op === RETI) {
               this.setFlag('I', '1');
@@ -618,7 +631,7 @@ class Translator {
           if (op === 0x9409 || op === 0x9509) {
             const z = this.name(`${this.word(30)}%${progMem.length}`);
             if (op === 0x9509) this.call(next, pc);
-            takes(op === 0x9509 ? 3 : 2);
+            takes(op === 0x9509 ? this.far(3) : 2);
             this.out.push(`${this.leave(z)}return;`);
             return 'end';
           }
@@ -682,6 +695,7 @@ export class AvrJit {
     private readonly looks: Uint8Array,
     /** It has gone to sleep, at the instruction after its SLEEP. */
     private readonly slept: () => void = () => {},
+    private readonly ram = 0x100,
   ) {
     const size = cpu.progMem.length;
     this.runs = new Array<undefined>(size).fill(undefined);
@@ -703,7 +717,7 @@ export class AvrJit {
   /** Translates from `pc` on. */
   private make(pc: number): Trace['run'] | null {
     const { cpu } = this;
-    const translator = new Translator(cpu, pc, this.looks, this.marks);
+    const translator = new Translator(cpu, pc, this.looks, this.ram, this.marks);
     const code = translator.build();
     this.leads[pc] = translator.lead;
     this.waits[pc] = translator.waits ? 1 : 0;

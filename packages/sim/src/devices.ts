@@ -1,15 +1,20 @@
 // Which of the engine's parts each of ours is. Grounds, batteries and generators are not here: see plan.ts.
 import type { NetPart } from '@anu/contract';
-import { defOf } from '@anu/parts';
+import { defOf, PARTS } from '@anu/parts';
 import type { PartDoc } from '../vendor/bredbord/index.js';
+import { BOARD_DEVICES } from './boards/devices.ts';
+import { WIRING_DEVICES } from './boards/wiring.ts';
+import { MODULES } from './devices-modules.ts';
+import type { BoardChip } from './boards/load.ts';
+import type { Loaded } from './program.ts';
 
 /** One engine part. A part of ours can be made of more than one. */
 interface Piece {
   readonly def: string | ((part: NetPart) => string);
-  /** For each pin of the engine part, which of our pins it is. -1: joined to nothing. */
+  /** For each pin of the engine part, which of our pins it is. -1: joined to nothing. -2, -3 and so on: a point inside the part, the same for all its pieces. */
   readonly pins: readonly number[];
-  /** `program` is what a board is to run: see `programOf`. */
-  readonly set?: (part: NetPart, down: boolean, program: string | undefined) => Omit<PartDoc, 'id' | 'def' | 'pins'>;
+  /** `program` is what a board is to run. */
+  readonly set?: (part: NetPart, down: boolean, program: Loaded | undefined) => Omit<PartDoc, 'id' | 'def' | 'pins'>;
   /** It is only there for a part with such props. */
   readonly when?: (part: NetPart) => boolean;
 }
@@ -29,8 +34,24 @@ export interface Device {
   /** Pins that are one piece of metal inside the part, such as the grounds of a board. */
   readonly joined?: readonly (readonly number[])[];
   readonly gives?: (part: NetPart) => readonly Inside[];
-  /** For a board that runs a program: the pin of its own light, its 5 V, its ground, and the pins the program works. */
-  readonly board?: { readonly light: number; readonly supply: number; readonly v3: number; readonly ground: number; readonly io: readonly number[] };
+  readonly board?: BoardFacts;
+}
+
+/** A board that runs a program. Its pins are places in our part. */
+export interface BoardFacts {
+  readonly chip: BoardChip;
+  /** The pin that its own light is on. Null: a pin that does not come out, so the engine says when it is lit. */
+  readonly light: number | null;
+  /** What its chip runs on, and with it the pins that the program works. */
+  readonly supply: number;
+  readonly v3: number;
+  readonly ground: number;
+  readonly io: readonly number[];
+  /** The most volts that one of those pins may get, where that is less than half a volt above the supply. */
+  readonly most?: number;
+  /** What one of them is made to carry for long, and what the 3.3 V pin can give, amps. */
+  readonly pinAmps: number;
+  readonly v3Amps: number;
 }
 
 /** A number prop, or its default when it is missing or broken. */
@@ -50,6 +71,12 @@ const COIL_LOSS_OHMS = 1e6;
 const VOLTMETER_OHMS = 10e6;
 const AMMETER_OHMS = 0.01;
 
+const AA_VOLTS = 1.5;
+/** A guess: fresh alkaline cells give a few amps for a moment. */
+const AA_AMPS = 5;
+/** One to four, and two when the prop is missing or broken. */
+const cellsOf = (part: NetPart): number => ['1', '2', '3', '4'].indexOf(String(part.props.cells)) + 1 || 2;
+
 /** Our two pins on the engine's changeover switch: the middle one and the far end. */
 const contact = (closed: (part: NetPart, down: boolean) => boolean): Device =>
   one('slide-switch', [-1, 0, 1], (part, down) => ({ state: closed(part, down) ? 1 : 0 }));
@@ -58,33 +85,20 @@ const mosfet = (def: string): Device => ({ pieces: [{ def, pins: [0, 1, 2] }], i
 /** Ours are base, collector, emitter. The engine's are emitter, base, collector. */
 const bipolar = (def: string): Device => one(def, [2, 0, 1]);
 
-/** The 30 pins of the engine's Arduino Nano, by the ids of ours. The Uno has the same chip on it. */
-const NANO = 'd1 d0 reset gnd1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 3v3 aref a0 a1 a2 a3 a4 a5 a6 a7 5v reset gnd1 vin'.split(' ');
-/** USB gives 5 V and at most this, amps (USB 2.0). */
-const USB = { volts: 5, limit: 0.5 };
-export const onUsb = (part: NetPart): boolean => part.props.usb !== false;
+/** Switch 1 is the lowest bit of the engine's state. */
+const dipSwitch = (count: number): Device => {
+  const switches = Array.from({ length: count }, (_, i) => i);
+  return one(`dip-switch-${count}`, [...switches, ...switches.map((i) => count + i)], (p) => ({ state: switches.reduce((bits, i) => bits | (p.props[`s${i + 1}`] === true ? 1 << i : 0), 0) }));
+};
 
-/**
- * An Arduino with an ATmega328P. On USB its 5V pin is held at 5 V. Without, it runs on what its 5V pin gets, or on
- * VIN through a regulator. The 3.3 V pin has a regulator of its own behind the 5 V.
- */
-function board(type: string): Device {
-  const ids = defOf(type)!.pins.map((p) => p.id);
-  const at = (id: string): number => ids.indexOf(id);
-  const all = (...list: readonly string[]): number[] => list.map(at).filter((pin) => pin >= 0);
-  const [v5, gnd] = [at('5v'), at('gnd1')];
-  return {
-    pieces: [
-      { def: 'nano', pins: NANO.map(at), set: (_, __, program) => (program === undefined ? {} : { firmware: program }) },
-      // The engine's pins are GND, OUT, IN, and IN, GND, OUT.
-      { def: 'LD1117V33', pins: [gnd, at('3v3'), v5] },
-      { def: 'L7805', pins: [at('vin'), gnd, v5], when: (p) => !onUsb(p) },
-    ],
-    joined: [all('gnd1', 'gnd2', 'gnd3'), all('5v', 'ioref')],
-    gives: (p) => (onUsb(p) ? [{ plus: v5, minus: gnd, ...USB }] : []),
-    board: { light: at('d13'), supply: v5, v3: at('3v3'), ground: gnd, io: ids.flatMap((id, pin) => (/^[da]\d+$/.test(id) ? [pin] : [])) },
-  };
-}
+/** The engine has a display of each colour for each kind of common pin. The red ones have no colour in their name. */
+const digit = (part: NetPart): string => {
+  const colour = LED_COLOURS.find((c) => c === part.props.colour && c !== 'red');
+  return `7seg-${part.props.common === 'anode' ? 'ca' : 'cc'}${colour ? `-${colour}` : ''}`;
+};
+
+/** Logic chips have the engine's names, and their pins in its order: from pin 1. */
+const LOGIC = Object.fromEntries(PARTS.filter((def) => def.category === 'logic').map((def) => [def.type, inOrder(def.type.toUpperCase(), def.pins.length)]));
 
 export const DEVICES: Readonly<Record<string, Device>> = {
   resistor: one('resistor', [0, 1], (p) => ({ value: Math.max(1e-3, numberOf(p, 'ohms')) })),
@@ -97,30 +111,48 @@ export const DEVICES: Readonly<Record<string, Device>> = {
       { def: 'resistor', pins: [0, 1], set: () => ({ value: COIL_LOSS_OHMS }) },
     ],
   },
+  'resistor-network': one('resistor-network', [0, 1, 2, 3, 4, 5, 6, 7, 8], (p) => ({ value: Math.max(1e-3, numberOf(p, 'ohms')) })),
+  'battery-aa': { pieces: [], gives: (p) => [{ plus: 0, minus: 1, volts: AA_VOLTS * cellsOf(p), limit: AA_AMPS }] },
   led: one((p) => `led-${LED_COLOURS.find((c) => c === p.props.colour) ?? 'red'}`, [0, 1]),
+  'led-rgb': one((p) => (p.props.common === 'anode' ? 'rgb-led-ca' : 'rgb-led'), [0, 1, 2, 3]),
+  'seven-segment': one(digit, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+  bargraph: inOrder('bargraph', 20),
   '1n4148': inOrder('1N4148', 2),
   '1n4007': inOrder('1N4007', 2),
+  '1n5819': inOrder('1N5819', 2),
+  'zener-3v3': inOrder('1N4728A', 2),
   'zener-5v1': inOrder('1N4733A', 2),
+  'zener-12v': inOrder('1N4742A', 2),
   '2n3904': bipolar('2N3904'),
   '2n3906': bipolar('2N3906'),
+  '2n2222': bipolar('2N2222'),
+  '2n7000': mosfet('2N7000'),
+  irf520: mosfet('IRF520'),
   irlz44n: mosfet('IRLZ44N'),
   irf9540: mosfet('IRF9540'),
   'push-button': contact((_, down) => down),
   switch: contact((p) => p.props.closed === true),
+  'slide-switch': one('slide-switch', [0, 1, 2], (p) => ({ state: p.props.right === true ? 1 : 0 })),
+  'push-switch': one('push-switch', [0, 1, 2, 3, 4, 5], (p) => ({ state: p.props.pressed === true ? 1 : 0 })),
+  'dip-switch-4': dipSwitch(4),
+  'dip-switch-8': dipSwitch(8),
   '555': inOrder('NE555', 8),
   lm358: inOrder('LM358', 8),
+  mcp6002: inOrder('MCP6002', 8),
+  tl072: inOrder('TL072', 8),
+  lm741: inOrder('LM741', 8),
+  lm393: inOrder('LM393', 8),
   '7805': inOrder('L7805', 3),
-  '74hc00': inOrder('74HC00', 14),
-  '74hc04': inOrder('74HC04', 14),
-  '74hc08': inOrder('74HC08', 14),
-  '74hc32': inOrder('74HC32', 14),
-  '74hc86': inOrder('74HC86', 14),
+  // The engine's pins are GND, OUT, IN.
+  ld1117v33: one('LD1117V33', [1, 2, 0]),
+  ...LOGIC,
   'motor-dc': one('motor-dc', [0, 1], (p) => ({ around: { load: numberOf(p, 'load') } })),
   buzzer: inOrder('buzzer-active', 2),
   voltmeter: one('resistor', [0, 1], () => ({ value: VOLTMETER_OHMS })),
   ammeter: one('resistor', [0, 1], () => ({ value: AMMETER_OHMS })),
-  'arduino-uno': board('arduino-uno'),
-  'arduino-nano': board('arduino-nano'),
+  ...BOARD_DEVICES,
+  ...WIRING_DEVICES,
+  ...MODULES,
 };
 
 export const deviceOf = (type: string): Device | undefined => (Object.hasOwn(DEVICES, type) ? DEVICES[type] : undefined);

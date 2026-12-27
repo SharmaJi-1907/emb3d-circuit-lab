@@ -2,6 +2,7 @@
 import type { Netlist, NetPart, PartId } from '@anu/contract';
 import type { CircuitDoc, GeneratorDoc, PartDoc, SupplyDoc } from '../vendor/bredbord/index.js';
 import { deviceOf, numberOf } from './devices.ts';
+import type { Loaded } from './program.ts';
 
 /** A battery, or the supply inside a board, with its place in `Frame.amps` and its nets in the engine. */
 export interface Battery {
@@ -65,7 +66,7 @@ class Groups {
  * `limited` are the batteries that have reached their current limit. The engine works those out as part of the circuit;
  * the rest hold their nets at a fixed voltage, which is much quicker. `programs` is what each board is to run.
  */
-export function planOf(netlist: Netlist, pressed: ReadonlySet<PartId>, limited: ReadonlySet<PartId>, programs: ReadonlyMap<PartId, string> = new Map()): Plan {
+export function planOf(netlist: Netlist, pressed: ReadonlySet<PartId>, limited: ReadonlySet<PartId>, programs: ReadonlyMap<PartId, Loaded> = new Map()): Plan {
   const { netCount, parts } = netlist;
   for (const p of parts) for (const n of p.nets) if (!(Number.isInteger(n) && n >= 0 && n < netCount)) throw new Error(`Part ${p.id} is on net ${n}, which does not exist`);
 
@@ -123,16 +124,19 @@ export function planOf(netlist: Netlist, pressed: ReadonlySet<PartId>, limited: 
     const device = deviceOf(p.type);
     if (!device) return;
     for (const { plus, minus, volts, limit } of device.gives?.(p) ?? [])
-      batteries.push({ id: p.id, index: batteries.length, at: at + plus, back: at + minus, own: false, plus: net(p, plus), minus: net(p, minus), volts, limit });
+      batteries.push({ id: p.id, index: batteries.length, at: at + plus, back: at + minus, own: !device.board, plus: net(p, plus), minus: net(p, minus), volts, limit });
     const joined = p.nets.flatMap((_, pin) => (device.insulated?.includes(pin) ? [] : [net(p, pin)]));
     for (const n of joined) islands.join(n, joined[0]!);
     if (joined.length) reached.push(joined[0]!);
+    /** Points inside the part that more than one of its pieces is on. */
+    const points = new Map<number, number>();
+    const inside = (point: number): number => points.get(point) ?? points.set(point, count++).get(point)!;
     device.pieces.forEach((piece, k) => {
       if (piece.when && !piece.when(p)) return;
       docs.push({
         id: k ? `${p.id}~${k}` : p.id,
         def: typeof piece.def === 'string' ? piece.def : piece.def(p),
-        pins: piece.pins.map((pin) => (pin < 0 ? count++ : net(p, pin))),
+        pins: piece.pins.map((pin) => (pin === -1 ? count++ : pin < 0 ? inside(pin) : net(p, pin))),
         ...piece.set?.(p, pressed.has(p.id), programs.get(p.id)),
       });
       for (const pin of piece.pins) pinAt.push(pin < 0 ? -1 : at + pin);

@@ -1,7 +1,9 @@
-// The ATmega328P's analog side: the converter behind analogRead and the comparator on D6 and D7. avr8js has a
+// The analog side of an ATmega328P or ATmega2560: the converter behind analogRead and the comparator (D6 and D7 of a
+// Nano). avr8js has a
 // converter, but one that only does single reads and forgets its flags when its register is written.
 
 import type { CPU } from 'avr8js';
+import type { AvrChip } from './avr-chips';
 
 const ACSR = 0x50;
 const [ADCL, ADCH, ADCSRA, ADCSRB, ADMUX] = [0x78, 0x79, 0x7a, 0x7b, 0x7c];
@@ -15,6 +17,8 @@ const HOLD = { first: 13.5, asked: 1.5, started: 2 };
 const BANDGAP = 1.1;
 /** What its thermometer gives at 25 °C, as the usual sketches for it have it. */
 const TEMPERATURE = 0.378;
+/** In ADCSRB: bit 5 of the channel, on the chip with 16 of them. */
+const MUX5 = 0x08;
 
 /** What can start a conversion, by ADTS in ADCSRB: the flag of each, by its register and bit. 0 is going on for ever. */
 const STARTERS: readonly (readonly [register: number, mask: number] | null)[] = [
@@ -29,7 +33,7 @@ const STARTERS: readonly (readonly [register: number, mask: number] | null)[] = 
 ];
 
 export interface AnalogPins {
-  /** Volts on channel 0–7, once the circuit has got to where the program is. */
+  /** Volts on a channel, once the circuit has got to where the program is. */
   volts(channel: number): number;
   avcc(): number;
   aref(): number;
@@ -38,13 +42,7 @@ export interface AnalogPins {
 }
 
 export class Adc {
-  private readonly interrupt = {
-    address: 0x2a,
-    flagRegister: ADCSRA,
-    flagMask: ADIF,
-    enableRegister: ADCSRA,
-    enableMask: ADIE,
-  };
+  private readonly interrupt;
   /** The conversion under way; another number for each. */
   private under = 0;
   private count = 0;
@@ -56,7 +54,15 @@ export class Adc {
   constructor(
     private readonly cpu: CPU,
     private readonly pins: AnalogPins,
+    private readonly chip: AvrChip['analog'],
   ) {
+    this.interrupt = {
+      address: chip.done,
+      flagRegister: ADCSRA,
+      flagMask: ADIF,
+      enableRegister: ADCSRA,
+      enableMask: ADIE,
+    };
     const { data } = cpu;
     cpu.writeHooks[ADCSRA] = (value, was) => {
       if (!(value & ADEN)) {
@@ -105,7 +111,7 @@ export class Adc {
     const mine = (this.under = ++this.count);
     cpu.data[ADCSRA] |= ADSC;
     // Which pin, and against what, is settled as it starts.
-    const mux = cpu.data[ADMUX];
+    const mux = cpu.data[ADMUX] | ((cpu.data[ADCSRB] & MUX5) << 5);
     const done = at + CLOCKS[kind] * clock;
     const self = this;
     function* steps(): Generator<number, void, void> {
@@ -120,10 +126,21 @@ export class Adc {
   }
 
   private sample(mux: number): number {
-    const channel = mux & 15;
-    const volts = channel < 8 ? this.pins.volts(channel) : channel === 8 ? TEMPERATURE : channel === 14 ? BANDGAP : 0;
-    const against = [this.pins.aref(), this.pins.avcc(), this.pins.avcc(), BANDGAP][mux >> 6];
+    const { pins, chip } = this;
+    const volts = chip.channels === 16 ? this.wide(mux) : this.narrow(mux & 15);
+    const against = [pins.aref(), pins.avcc(), chip.references[0] ?? pins.avcc(), chip.references[1]][(mux >> 6) & 3];
     return Math.max(0, Math.min(1023, Math.floor((volts / against) * 1024)));
+  }
+
+  private narrow(channel: number): number {
+    return channel < 8 ? this.pins.volts(channel) : channel === 8 ? TEMPERATURE : channel === 14 ? BANDGAP : 0;
+  }
+
+  /** The chip with 16 channels. What it can also do, amplify the difference of two pins, is left out and gives 0. */
+  private wide(mux: number): number {
+    const channel = mux & 31;
+    if (channel < 8) return this.pins.volts(channel + (mux & 0x100 ? 8 : 0));
+    return channel === 30 ? BANDGAP : 0;
   }
 
   private finish(value: number, at: number): void {
@@ -154,13 +171,7 @@ const ACME = 0x40;
 
 /** Says which of two voltages is higher: D6 (or 1.1 V) against D7 (or an analog pin). */
 export class Comparator {
-  private readonly interrupt = {
-    address: 0x2e,
-    flagRegister: ACSR,
-    flagMask: ACI,
-    enableRegister: ACSR,
-    enableMask: ACIE,
-  };
+  private readonly interrupt;
   /** The program has something to do with it; till then nobody works it out. */
   used: boolean;
 
@@ -169,7 +180,15 @@ export class Comparator {
     private readonly cpu: CPU,
     asks: boolean,
     private readonly captured: () => void,
+    private readonly chip: AvrChip['analog'],
   ) {
+    this.interrupt = {
+      address: chip.compared,
+      flagRegister: ACSR,
+      flagMask: ACI,
+      enableRegister: ACSR,
+      enableMask: ACIE,
+    };
     this.used = asks;
     const { data } = cpu;
     cpu.writeHooks[ACSR] = (value, was) => {
@@ -184,7 +203,8 @@ export class Comparator {
   /** Its − side is this analog channel, or null for D7. */
   get channel(): number | null {
     const { data } = this.cpu;
-    return data[ADCSRB] & ACME && !(data[ADCSRA] & ADEN) ? data[ADMUX] & 7 : null;
+    if (!(data[ADCSRB] & ACME) || data[ADCSRA] & ADEN) return null;
+    return (data[ADMUX] & 7) + (this.chip.channels === 16 && data[ADCSRB] & MUX5 ? 8 : 0);
   }
 
   /** The 1.1 V it has inside, if that's its + side. */

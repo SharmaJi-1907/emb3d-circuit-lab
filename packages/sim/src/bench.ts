@@ -2,8 +2,10 @@
 import type { Netlist, PartId } from '@anu/contract';
 import { GENERATOR_OHMS, Simulator, type ProgramWatch, type SimResult } from '../vendor/bredbord/index.js';
 import { deviceOf, numberOf } from './devices.ts';
+import { heldButton } from './devices-modules.ts';
 import { Meters } from './meters.ts';
 import { planOf, type Battery, type Plan } from './plan.ts';
+import type { Loaded } from './program.ts';
 
 /** How a supply is doing. */
 export interface SupplyState {
@@ -49,7 +51,7 @@ export class Bench {
   private readonly limited = new Set<PartId>();
   private overloaded = false;
   private pressed: ReadonlySet<PartId>;
-  private programs: ReadonlyMap<PartId, string>;
+  private programs: ReadonlyMap<PartId, Loaded>;
   /** Who can stop the program of which board: a debugger. Mostly nobody. */
   private readonly watches: ReadonlyMap<PartId, ProgramWatch>;
   private readonly engine: Simulator;
@@ -74,12 +76,13 @@ export class Bench {
   private readonly fine: number;
   /** About how many looks a second of circuit time the meters took in the last go. */
   private dense = 0;
-  /** Boards: the place of each in the parts, the nets of its light and its ground, and how long the light was on since the last frame. */
-  private readonly boards: { readonly index: number; readonly light: number; readonly ground: number; lit: number }[];
+  /** Boards whose light is on a pin: the place of each in the parts, the nets of that pin and of its ground, and how long the light was on since the last frame. */
+  private readonly lamps: { readonly index: number; readonly light: number; readonly ground: number; lit: number }[];
+  private readonly boards: readonly PartId[];
   private watched = 0;
 
   /** Goes on from `before`: capacitors stay charged and the time stays. `programs` is what each board runs, and `watches` who can stop them. */
-  constructor(netlist: Netlist, pressed: ReadonlySet<PartId>, before: Bench | null, programs: ReadonlyMap<PartId, string> = new Map(), watches: ReadonlyMap<PartId, ProgramWatch> = new Map()) {
+  constructor(netlist: Netlist, pressed: ReadonlySet<PartId>, before: Bench | null, programs: ReadonlyMap<PartId, Loaded> = new Map(), watches: ReadonlyMap<PartId, ProgramWatch> = new Map()) {
     this.netlist = netlist;
     this.engine = before?.engine ?? new Simulator();
     this.watches = watches;
@@ -100,9 +103,12 @@ export class Bench {
     this.meters = new Meters(parts.length);
     const waves = parts.filter((p) => p.type === 'generator' && p.props.wave !== 'square' && numberOf(p, 'volts') > 0);
     this.fine = Math.min(Infinity, ...waves.map((p) => 1 / (LOOKS_A_CYCLE * Math.max(1e-6, numberOf(p, 'hz')))));
-    this.boards = parts.flatMap((p, index) => {
+    this.boards = parts.filter((p) => deviceOf(p.type)?.board).map((p) => p.id);
+    this.lamps = parts.flatMap((p, index) => {
       const board = deviceOf(p.type)?.board;
-      return board && p.nets.length > Math.max(board.light, board.ground) ? [{ index, light: p.nets[board.light]!, ground: p.nets[board.ground]!, lit: 0 }] : [];
+      if (!board || board.light === null) return [];
+      const [light, ground] = [p.nets[board.light], p.nets[board.ground]];
+      return light === undefined || ground === undefined ? [] : [{ index, light, ground, lit: 0 }];
     });
     this.engine.watcher = null;
     this.engine.between = (from, to) => {
@@ -128,21 +134,27 @@ export class Bench {
     // Each round moves at least one more supply to its limit, so this ends.
     do {
       this.plan = planOf(this.netlist, this.pressed, this.limited, this.programs);
-      this.engine.update(this.plan.doc);
+      this.engine.update(this.plan.doc, this.buttons());
       this.raw = new Float64Array(this.plan.pinAt.length);
       this.gave = new Float64Array(this.plan.batteries.length);
     } while (this.findOverload());
     this.overloaded = false;
   }
 
-  /** Which buttons are held down now. */
+  /** The buttons held down on modules, by the user or by a prop. */
+  private buttons(): ReadonlySet<string> {
+    const fixed = this.netlist.parts.flatMap((p) => heldButton(p) ?? []);
+    return fixed.length ? new Set([...this.pressed, ...fixed]) : this.pressed;
+  }
+
+  /** Which buttons are held down now: parts, and `part:button` for a part that has more than one. */
   press(pressed: ReadonlySet<PartId>): void {
     this.pressed = pressed;
     this.rebuild();
   }
 
   /** What each board runs now. One in `again` starts from its beginning, even if its program is the same as before. */
-  program(programs: ReadonlyMap<PartId, string>, again: PartId | null): void {
+  program(programs: ReadonlyMap<PartId, Loaded>, again: PartId | null): void {
     this.programs = programs;
     if (again !== null) this.engine.restart(again);
     this.rebuild();
@@ -171,8 +183,7 @@ export class Bench {
 
   /** What the program of each board has printed since this was last asked. */
   said(): { part: PartId; text: string }[] {
-    return this.boards.flatMap(({ index }) => {
-      const part = this.netlist.parts[index]!.id;
+    return this.boards.flatMap((part) => {
       const text = this.engine.takeSerial(part);
       return text ? [{ part, text }] : [];
     });
@@ -268,7 +279,7 @@ export class Bench {
       const across = p.nets.length > 1 ? volts(p.nets[0]!) - volts(p.nets[1]!) : NaN;
       meters.add(i, from, to, time, across, amps[offsets[i]!]!, this.watts(i, volts), flat);
     });
-    for (const board of this.boards) if (volts(board.light) - volts(board.ground) > LIGHT_VOLTS) board.lit += to - from;
+    for (const lamp of this.lamps) if (volts(lamp.light) - volts(lamp.ground) > LIGHT_VOLTS) lamp.lit += to - from;
     this.watched += to - from;
   }
 
@@ -415,19 +426,19 @@ export class Bench {
   still(): void {
     this.engine.still();
     this.meters = new Meters(this.netlist.parts.length);
-    for (const board of this.boards) board.lit = 0;
+    for (const lamp of this.lamps) lamp.lit = 0;
     this.watched = 0;
   }
 
-  /** How bright the light of each board was since this was last asked, 0 to 1, by the board's place in the parts. */
+  /** How bright the light of each board was since this was last asked, 0 to 1, by the board's place in the parts. One that is on no pin is not here. */
   lights(): Map<number, number> {
     const all = new Map(
-      this.boards.map((board) => {
-        const now = this.volts(board.light) - this.volts(board.ground) > LIGHT_VOLTS ? 1 : 0;
-        return [board.index, this.watched > 0 ? Math.min(1, board.lit / this.watched) : now];
+      this.lamps.map((lamp) => {
+        const now = this.volts(lamp.light) - this.volts(lamp.ground) > LIGHT_VOLTS ? 1 : 0;
+        return [lamp.index, this.watched > 0 ? Math.min(1, lamp.lit / this.watched) : now];
       }),
     );
-    for (const board of this.boards) board.lit = 0;
+    for (const lamp of this.lamps) lamp.lit = 0;
     this.watched = 0;
     return all;
   }

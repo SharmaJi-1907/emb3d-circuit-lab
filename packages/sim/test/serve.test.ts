@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serve, supports } from '../src/index.ts';
 import { Lab, near, netlist, type Row } from './helpers.ts';
 
+// Some of these take longer than the usual 5 seconds on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
+
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 

@@ -107,6 +107,10 @@ const mosfet = ({ vth, k, most, p }: MosfetSpec, way = p ? -1 : 1): ChipModel =>
 });
 /** The IRLZ44N: 25 mΩ at 5 V, as its datasheet has it. */
 export const MOSFET_MODEL = mosfet({ vth: 1.7, k: 12, most: 55 });
+/** The 2N7000: a threshold of 2.1 V and 1.2 Ω at 10 V, typical in onsemi's datasheet (NDS7002A/D). */
+export const M2N7000_MODEL = mosfet({ vth: 2.1, k: 0.105, most: 60 });
+/** The IRF520: a threshold of 2 to 4 V, and 0.27 Ω at 10 V and 5.5 A, as Vishay's datasheet (91017) has it. */
+export const IRF520_MODEL = mosfet({ vth: 3, k: 0.592, most: 100 });
 /** The IRF9540: a threshold of 2 to 4 V, and 0.2 Ω at 10 V, as Vishay's datasheet (91078, rev. C) has it. */
 export const IRF9540_MODEL = mosfet({ vth: 3, k: 0.714, most: 100, p: true });
 
@@ -127,12 +131,21 @@ const IDLE_AMPS = 0.0042;
 const OUT_G = 50;
 /** An output this close to where it's going counts as there, volts: a milliamp's worth. */
 const SETTLED = 1e-3 / OUT_G;
+/** Its output this far under its GND is no longer a short circuit but a supply the wrong way round, volts. */
+const BACKWARDS = 0.5;
+/** Under this many volts, with more than so many amps or none that last, its output is shorted. */
+const [SHORTED, MUCH] = [0.1, 0.2];
 /** The soonest and the longest till it looks again at a current that changes little by little, seconds. */
 const [SOONEST, LONGEST] = [1e-4, 5e-3];
 /** A change of less than this share of all it can give is hardly one. */
 const HARDLY = 0.01;
 /** As near as it gets to its input, less what it loses, volts: the last of it would take for ever. */
 const NEARLY = 0.1;
+/**
+ * It starts this often in one moment at most. With its output pulled under its GND, or that of a switching one shorted,
+ * and an input that can't give enough, it would start and stop for ever: then it rests for `LONGEST` and tries again.
+ */
+const TRIES = 4;
 /** How much of what a switching one takes in it gives out. */
 const SWITCHER = 0.85;
 
@@ -147,6 +160,10 @@ export class Regulator implements ModuleState {
   gave = 0;
   at = -Infinity;
   every = SOONEST;
+  /** When its input last fell to nothing under it, and how often in that moment. */
+  fell = -Infinity;
+  falls = 0;
+  rests = false;
   constructor(readonly volts: number) {}
 
   says(): string {
@@ -154,7 +171,9 @@ export class Regulator implements ModuleState {
     if (this.state === 'low') return `Input too low: giving ${this.vout.toFixed(1)} V`;
     return `Giving ${this.vout.toFixed(1)} V, ${(this.amps * 1000).toFixed(0)} mA`;
   }
-  trouble(): { message: string; keep: number; heat: true } | null {
+  trouble(): { message: string; keep: number; heat?: true } | null {
+    if (this.vout < -BACKWARDS) return { message: `Backwards: its output is ${(-this.vout).toFixed(1)} V under its GND.`, keep: -this.vout };
+    if (this.vout < SHORTED && (this.rests || this.amps > MUCH)) return { message: 'Shorted: its output is joined to its GND.', keep: this.amps };
     const watts = (this.vin - this.vout) * this.amps;
     if (watts <= BARE_WATTS) return null;
     const message = `Too hot: ${watts.toFixed(1)} W, limit ${BARE_WATTS} W without a heatsink.`;
@@ -204,11 +223,20 @@ export function regulator(pins: Pins, volts: number, drop: number, limit: number
       const was = r.state;
       const giving = was === 'even' || was === 'full';
       // An input that can't give so much falls to nothing under it: then it's to make do with less.
-      if (!(vin > stops)) r.state = giving && boosts === undefined ? 'low' : 'off';
+      const rests = r.falls >= TRIES && io.now < r.fell + LONGEST;
+      // One that gives makes do with less, also with its output shorted.
+      const gives = giving || (was === 'low' && vin > 0 && given > IDLE_AMPS);
+      r.rests = rests;
+      if (rests) r.state = 'off';
+      else if (!(vin > stops)) r.state = gives && boosts === undefined ? 'low' : 'off';
       // Shorted, or near it: it gives what it can and no more, until its output is up to all it can have.
       else if (was === 'full' ? vout < (vin >= enough ? volts : vin - least - NEARLY) : given > limit) r.state = 'full';
       else r.state = vin >= enough && (was !== 'low' || vout >= volts) ? 'even' : 'low';
       const { state } = r;
+      if (state === 'off' && was !== 'off') {
+        r.falls = io.now === r.fell ? r.falls + 1 : 1;
+        r.fell = io.now;
+      }
       // Something else holding its output up: nothing flows back through it.
       r.held = state === 'even' && was === 'even' && (r.held ? vout > volts + 1e-6 : given < -1e-6);
       // Currents that hold still, and yet get less if the input falls: what feeds it may be at a limit of its own.
@@ -238,9 +266,12 @@ export function regulator(pins: Pins, volts: number, drop: number, limit: number
       s.wake = (state === 'even' || state === 'full') && (moves || far) ? io.now + Math.max(next, r.every) : Infinity;
       // Nothing round it moves with its output straight on a supply: then nobody else has it look at what it gives.
       if (state !== was) s.wake = io.now + SOONEST;
+      if (rests) s.wake = r.fell + LONGEST;
     },
   };
 }
 
 export const L7805_MODEL = regulator({ in: 1, gnd: 2, out: 3 }, 5, 2, 1.5);
 export const LD1117V33_MODEL = regulator({ in: 3, gnd: 1, out: 2 }, 3.3, 1.1, 0.8);
+/** The switching regulator on a Pico: from 1.8 V up, 800 mA. */
+export const RT6150_MODEL = regulator({ in: 1, gnd: 2, out: 3 }, 3.3, 0, 0.8, 1.8);

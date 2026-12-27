@@ -21,13 +21,25 @@ const coil = (diode: boolean): Row[] => [
 
 const second = (volts: number): Row => ['V2', 'battery', 'hi 0', { volts }];
 /** One inverter of six at work, the inputs of the others on ground as they should be. */
-const inverter = (pins: string): Row => ['U', '74hc04', `${pins} 0 - 0 - 0 - 0 - 0 - 0 vcc`];
+const inverter = (pins: string, type = '74hc04'): Row => ['U', type, `${pins} 0 - 0 - 0 - 0 - 0 - 0 vcc`];
 /** Half the supply on `in`. */
 const half: Row[] = [['RA', 'resistor', 'vcc in', { ohms: 10_000 }], ['RB', 'resistor', 'in 0', { ohms: 10_000 }]];
 /** One half of an LM358 that gives out what comes in. */
-const follower = (from: string): Row => ['U', 'lm358', `out out ${from} 0 - - - vcc`];
+const follower = (from: string, type = 'lm358'): Row => ['U', type, `out out ${from} 0 - - - vcc`];
+/** A part with its pins on the nets named in `wires`, and nothing on the others. */
+const wired = (id: string, type: string, wires: Record<string, string>): Row => [id, type, defOf(type)!.pins.map((pin) => wires[pin.id] ?? '-').join(' ')];
 /** The pins of an Uno, each on its net or on nothing. */
-const uno = (nets: Record<string, string>): string => defOf('arduino-uno')!.pins.map((pin) => nets[pin.id] ?? '-').join(' ');
+const uno = (nets: Record<string, string>): string => wired('U', 'arduino-uno', nets)[2];
+
+/** An LCD on `vcc` with nothing to do. */
+const lcd = (wires: Record<string, string>): Row => wired('L', 'lcd-1602', { vss: '0', vdd: 'vcc', rs: '0', rw: '0', e: '0', d4: '0', d5: '0', d6: '0', d7: '0', ...wires });
+/** One that is on, with its contact on `no`. */
+const relay = wired('K', 'relay-module', { in: 'vcc', vcc: 'vcc', gnd: '0', com: 'vcc', no: 'no' });
+
+/** Six inverters with their outputs high, and a load on five of them. */
+const ALL_HIGH: Row = ['U', '74hc04', '0 y1 0 y2 0 y3 0 y4 0 y5 0 - 0 vcc'];
+const loads = (ohms: number): Row[] => [1, 2, 3, 4, 5].map((n) => [`R${n}`, 'resistor', `y${n} 0`, { ohms }]);
+const G: Row = ['G', 'ground', '0'];
 
 /** Every kind of trouble: what must be listed after one second, and the same circuit put right, which must be calm. */
 const cases: Record<string, { bad: Row[]; says: string[]; good: Row[] }> = {
@@ -116,6 +128,51 @@ const cases: Record<string, { bad: Row[]; says: string[]; good: Row[] }> = {
   'an op-amp input above its supply': { bad: [...supply(5), second(9), follower('hi'), ['RL', 'resistor', 'out 0', { ohms: 10_000 }]], says: ['input-range U'], good: [...supply(5), second(2), follower('hi'), ['RL', 'resistor', 'out 0', { ohms: 10_000 }]] },
   'an op-amp input below ground': { bad: [...supply(5), ['V2', 'battery', '0 hi', { volts: 3 }], follower('hi'), ['RL', 'resistor', 'out 0', { ohms: 10_000 }]], says: ['input-over-supply U'], good: [...supply(5), second(2), follower('hi'), ['RL', 'resistor', 'out 0', { ohms: 10_000 }]] },
   'a board pin above the 5 V of the board': { bad: [second(9), ['G', 'ground', '0'], ['U', 'arduino-uno', uno({ d2: 'hi', gnd1: '0' })]], says: ['input-over-supply U'], good: [second(5), ['G', 'ground', '0'], ['U', 'arduino-uno', uno({ d2: 'hi', gnd1: '0' })]] },
+  // The parts with something inside them.
+  'a DS18B20 without its resistor': {
+    bad: [...supply(5), ['U', 'arduino-uno', uno({ d2: 'dq', gnd1: '0' })], ['T', 'ds18b20', '0 dq vcc']],
+    says: ['pull-up-missing T'],
+    good: [...supply(5), ['U', 'arduino-uno', uno({ d2: 'dq', gnd1: '0' })], ['T', 'ds18b20', '0 dq vcc'], ['R', 'resistor', 'dq vcc', { ohms: 4700 }]],
+  },
+  'an LCD with too little contrast': { bad: [...supply(5), lcd({ v0: 'vcc' })], says: ['lcd-contrast L'], good: [...supply(5), lcd({ v0: '0' })] },
+  'an LCD with an open wire': { bad: [...supply(5), lcd({ v0: '0', e: '-' })], says: ['not-connected L'], good: [...supply(5), lcd({ v0: '0' })] },
+  'the contacts of a relay with too much current': {
+    bad: [...supply(5, 10), relay, ['R', 'resistor', 'no 0', { ohms: 2 }]],
+    says: ['too-hot R', 'relay-overload K'],
+    good: [...supply(5, 10), relay, ['R', 'resistor', 'no 0', { ohms: 1000 }]],
+  },
+  'a colour LED without resistors': {
+    bad: [...supply(5, 10), wired('D', 'led-rgb', { r: 'vcc', common: '0' })],
+    says: ['led-no-resistor D'],
+    good: [...supply(5), wired('D', 'led-rgb', { r: 'a', common: '0' }), ['R', 'resistor', 'vcc a', { ohms: 470 }]],
+  },
+  'a servo without its ground wire': { bad: [...supply(5), wired('S', 'servo', { vcc: 'vcc', signal: '0' })], says: ['no-power S'], good: [...supply(5), wired('S', 'servo', { vcc: 'vcc', gnd: '0', signal: '0' })] },
+  'a servo on too many volts': { bad: [...supply(9), wired('S', 'servo', { vcc: 'vcc', gnd: '0', signal: '0' })], says: ['too-much-volts S'], good: [...supply(5), wired('S', 'servo', { vcc: 'vcc', gnd: '0', signal: '0' })] },
+  'a screen the wrong way round': { bad: [...supply(5), wired('O', 'oled-ssd1306', { gnd: 'vcc', vcc: '0', scl: '0', sda: '0' })], says: ['supply-backwards O'], good: [...supply(5), wired('O', 'oled-ssd1306', { gnd: '0', vcc: 'vcc', scl: 'vcc', sda: 'vcc' })] },
+  'the 3.3 V pin of a board joined to its ground': { bad: [G, ['U', 'arduino-uno', uno({ '3v3': '0', gnd1: '0' })]], says: ['short-circuit U', 'board-3v3 U', 'low-supply U'], good: [G, ['U', 'arduino-uno', uno({ '3v3': 'v3', gnd1: '0' })], ['R', 'resistor', 'v3 0', { ohms: 1000 }]] },
+  'a battery the wrong way round on the 3.3 V pin of a board': { bad: [G, ['U', 'arduino-uno', uno({ '3v3': 'v3', gnd1: '0' })], ['V', 'battery', '0 v3', { volts: 9 }]], says: ['supply-backwards U'], good: [G, ['U', 'arduino-uno', uno({ '3v3': 'v3', gnd1: '0' })], ['R', 'resistor', 'v3 0', { ohms: 1000 }]] },
+  'a relay on a transistor without a diode': {
+    bad: [...supply(5), ['S', 'generator', 'g 0', { wave: 'square', hz: 5, volts: 2.5, offset: 2.5 }], ['RB', 'resistor', 'g b', { ohms: 1000 }], ['Q', '2n2222', 'b c 0'], wired('K', 'relay', { coil1: 'vcc', coil2: 'c' })],
+    says: ['voltage-spike Q K'],
+    good: [...supply(5), ['S', 'generator', 'g 0', { wave: 'square', hz: 5, volts: 2.5, offset: 2.5 }], ['RB', 'resistor', 'g b', { ohms: 1000 }], ['Q', '2n2222', 'b c 0'], wired('K', 'relay', { coil1: 'vcc', coil2: 'c' }), ['D', '1n4007', 'c vcc']],
+  },
+  'a motor on a MOSFET without a diode': { bad: [...supply(5), ['Q', 'irlz44n', 'vcc c 0'], ['M', 'motor-dc', 'vcc c']], says: ['voltage-spike Q M'], good: [...supply(5), ['Q', 'irlz44n', 'vcc c 0'], ['M', 'motor-dc', 'vcc c'], ['D', '1n4007', 'c vcc']] },
+  'an LD1117V33 on too many volts': { bad: [...supply(18), ['U', 'ld1117v33', 'vcc 0 o'], ['R', 'resistor', 'o 0', { ohms: 10_000 }]], says: ['too-much-volts U'], good: [...supply(9), ['U', 'ld1117v33', 'vcc 0 o'], ['R', 'resistor', 'o 0', { ohms: 10_000 }]] },
+  'a ULN2003A with too many volts at an output': { bad: [...supply(60), wired('U', 'uln2003a', { in1: '0', gnd: '0', out1: 'o' }), ['R', 'resistor', 'vcc o', { ohms: 100_000 }]], says: ['too-much-volts U'], good: [...supply(12), wired('U', 'uln2003a', { in1: '0', gnd: '0', out1: 'o' }), ['R', 'resistor', 'vcc o', { ohms: 100_000 }]] },
+  'an L293D on too many volts': { bad: [...supply(5), second(40), wired('U', 'l293d', { en12: '0', '1a': '0', '2a': '0', gnd1: '0', vcc1: 'vcc', vcc2: 'hi' })], says: ['too-much-volts U'], good: [...supply(5), second(12), wired('U', 'l293d', { en12: '0', '1a': '0', '2a': '0', gnd1: '0', vcc1: 'vcc', vcc2: 'hi' })] },
+  'a diode with too many volts the wrong way round': { bad: [...supply(60), ['D', '1n5819', '0 vcc']], says: ['too-much-volts D'], good: [...supply(12), ['D', '1n5819', '0 vcc']] },
+  'a speaker straight on a supply': { bad: [...supply(3, 5), ['L', 'speaker', 'vcc 0']], says: ['too-hot L'], good: [...supply(5, 5), ['R', 'resistor', 'vcc a', { ohms: 220 }], ['L', 'speaker', 'a 0']] },
+  'a small MOSFET that carries too much': { bad: [...supply(5), ['M', '2n7000', 'vcc d 0'], ['R', 'resistor', 'vcc d', { ohms: 15 }]], says: ['too-hot R', 'transistor-overload M'], good: [...supply(5), ['M', '2n7000', 'vcc d 0'], ['R', 'resistor', 'vcc d', { ohms: 220 }]] },
+  // Each output stays under its own 25 mA, and all of them together do not stay under the 50 mA of the chip.
+  'a 74HC chip whose outputs give too much together': { bad: [...supply(5), ALL_HIGH, ...loads(220)], says: ['output-overload U'], good: [...supply(5), ALL_HIGH, ...loads(1000)] },
+  'a 74LS output that takes too much': { bad: [...supply(5), inverter('vcc y', '74ls04'), ['R', 'resistor', 'vcc y', { ohms: 220 }]], says: ['output-heavy U'], good: [...supply(5), inverter('vcc y', '74ls04'), ['R', 'resistor', 'vcc y', { ohms: 1000 }]] },
+  'a relay on a ULN2003A with its COM open': { bad: [...supply(5), wired('U', 'uln2003a', { in1: 'vcc', gnd: '0', out1: 'c' }), wired('K', 'relay', { coil1: 'vcc', coil2: 'c' })], says: ['voltage-spike U K'], good: [...supply(5), wired('U', 'uln2003a', { in1: 'vcc', gnd: '0', out1: 'c', com: 'vcc' }), wired('K', 'relay', { coil1: 'vcc', coil2: 'c' })] },
+  'a relay module with + and − swapped': { bad: [...supply(5), wired('K', 'relay-module', { in: '0', vcc: '0', gnd: 'vcc' })], says: ['supply-backwards K'], good: [...supply(5), wired('K', 'relay-module', { in: '0', vcc: 'vcc', gnd: '0' })] },
+  'a relay module with 9 V on S': { bad: [...supply(5), second(9), wired('K', 'relay-module', { in: 'hi', vcc: 'vcc', gnd: '0' })], says: ['input-over-supply K'], good: [...supply(5), second(5), wired('K', 'relay-module', { in: 'hi', vcc: 'vcc', gnd: '0' })] },
+  'a base far below its emitter': { bad: [...supply(5), ['V2', 'battery', '0 b', { volts: 9 }], ['Q', '2n3904', 'b c 0'], ['R', 'resistor', 'vcc c', { ohms: 1000 }]], says: ['too-much-volts Q'], good: [...supply(5), ['V2', 'battery', '0 b', { volts: 3 }], ['Q', '2n3904', 'b c 0'], ['R', 'resistor', 'vcc c', { ohms: 1000 }]] },
+  'a PNP base far above its emitter': { bad: [...supply(5), second(12), ['Q', '2n3906', 'hi c vcc'], ['R', 'resistor', 'c 0', { ohms: 1000 }]], says: ['too-much-volts Q'], good: [...supply(5), second(9), ['Q', '2n3906', 'hi c vcc'], ['R', 'resistor', 'c 0', { ohms: 1000 }]] },
+  'a TL072 on too few volts': { bad: [...supply(3), second(2), follower('hi', 'tl072'), ['RL', 'resistor', 'out 0', { ohms: 10_000 }]], says: ['low-supply U'], good: [...supply(5), second(3.3), follower('hi', 'tl072'), ['RL', 'resistor', 'out 0', { ohms: 10_000 }]] },
+  'a battery without a ground': { bad: [['V', 'battery-aa', 'vcc 0'], ['R', 'resistor', 'vcc 0', { ohms: 1000 }]], says: ['no-ground V'], good: [['V', 'battery-aa', 'vcc 0'], ['G', 'ground', '0'], ['R', 'resistor', 'vcc 0', { ohms: 1000 }]] },
 };
 
 describe.each(Object.entries(cases))('%s', (_, { bad, says, good }) => {

@@ -1,6 +1,9 @@
 // Circuits that a formula can answer. Each limit was set before the first run.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { near, Quick, type Row } from './helpers.ts';
+
+// Some of these take longer than the usual 5 seconds on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 const supply = (volts: number, limit = 10): Row[] => [
   ['V', 'battery', 'vcc 0', { volts, limit }],

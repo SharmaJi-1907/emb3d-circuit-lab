@@ -4,7 +4,7 @@ import { Meter } from '@anu/contract';
 import { defOf } from '@anu/parts';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { programOf } from '../src/program.ts';
+import { programOf, type Loaded } from '../src/program.ts';
 import { Lab, near, Quick, type Row } from './helpers.ts';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -12,7 +12,7 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 const hex = (name: string): string => readFileSync(new URL(`./programs/${name}.hex`, import.meta.url), 'utf8');
-const running = (name: string, part = 'U'): Map<string, string> => new Map([[part, programOf(hex(name))]]);
+const running = (name: string, part = 'U'): Map<string, Loaded> => new Map([[part, programOf(hex(name))]]);
 
 /** A board with its pins on the nets named in `wires`, and nothing on the others. `usb: false` takes its cable out. */
 const board = (type: string, wires: Record<string, string>, props: { usb?: boolean } = {}): Row => [

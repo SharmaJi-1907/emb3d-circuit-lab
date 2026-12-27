@@ -70,6 +70,9 @@ export interface DiodeDef extends PartBase {
   readonly curve?: { readonly amps: number; readonly slope: number; readonly ohms: number };
   /** A Zener's voltage: backwards it holds off anything less, and conducts past it. */
   readonly zener?: number;
+  /** Anu: the current at which its datasheet gives that voltage, amps, and its resistance there. Left out: the 1N4733A's. */
+  readonly zenerAmps?: number;
+  readonly zenerOhms?: number;
 }
 
 /** Three legs in a row: end, wiper, end. `value` is the full resistance; `state` the knob, 0–1000. */
@@ -134,7 +137,7 @@ export interface NetworkDef extends PartBase {
  * built-in sketches (`state`) or loaded ATmega328P firmware, powered over USB whenever the simulation runs.
  */
 export interface NanoDef extends PartBase {
-  readonly kind: 'nano';
+  readonly kind: 'nano' | 'mega';
   readonly pins: number;
   readonly pinNames: readonly string[];
 }
@@ -199,6 +202,113 @@ export const aroundOf = (
 ): Record<string, number> =>
   def?.kind === 'module' ? Object.fromEntries((def.senses ?? []).map((s) => [s.key, set[s.key] ?? s.usual])) : {};
 
+/**
+ * A Raspberry Pi Pico straddling the channel, its header rows 0.7" apart (rows c and h), USB end at
+ * pin 1. It runs RP2040 firmware (a UF2) in a worker, powered over USB whenever the simulation runs.
+ */
+export interface PicoDef extends PartBase {
+  readonly kind: 'pico';
+  readonly pins: number;
+  readonly pinNames: readonly string[];
+}
+
+/**
+ * A NodeMCU-32S: an ESP32 module on a board that leaves one row of holes free on either side (its header rows are
+ * 0.9" apart, rows b and i), the antenna end at pin 1 and USB at the other. It runs MicroPython.
+ */
+export interface Esp32Def extends PartBase {
+  readonly kind: 'esp32';
+  readonly pins: number;
+  readonly pinNames: readonly string[];
+}
+
+/** Pico pins 1–40, counted like a DIP from GP0 at the USB end. */
+export const PICO_PIN_NAMES: readonly string[] = [
+  'GP0',
+  'GP1',
+  'GND',
+  'GP2',
+  'GP3',
+  'GP4',
+  'GP5',
+  'GND',
+  'GP6',
+  'GP7',
+  'GP8',
+  'GP9',
+  'GND',
+  'GP10',
+  'GP11',
+  'GP12',
+  'GP13',
+  'GND',
+  'GP14',
+  'GP15',
+  'GP16',
+  'GP17',
+  'GND',
+  'GP18',
+  'GP19',
+  'GP20',
+  'GP21',
+  'GND',
+  'GP22',
+  'RUN',
+  'GP26',
+  'GP27',
+  'GND',
+  'GP28',
+  'ADC_VREF',
+  '3V3',
+  '3V3_EN',
+  'GND',
+  'VSYS',
+  'VBUS',
+];
+/** Pico pins of VBUS (5 V from USB), the 3.3 V output and the grounds, and VSYS, which is where to power it without USB. */
+export const PICO_POWER = { vbus: 40, vsys: 39, v3: 36, gnd: [3, 8, 13, 18, 23, 28, 33, 38] } as const;
+
+/** The ESP32 board's pins 1–38 as its maker numbers them, from the antenna end down one side and back up the other. */
+export const ESP32_PIN_NAMES: readonly string[] = [
+  ...['3V3', 'EN', 'P36/SVP', 'P39/SVN', 'P34', 'P35', 'P32', 'P33', 'P25', 'P26', 'P27', 'P14', 'P12', 'GND', 'P13'],
+  ...['SD2', 'SD3', 'CMD', '5V'],
+  ...['CLK', 'SD0', 'SD1', 'P15', 'P2', 'P0', 'P4', 'P16', 'P17', 'P5', 'P18', 'P19', 'GND', 'P21'],
+  ...['P3/RX', 'P1/TX', 'P22', 'P23', 'GND'],
+];
+/** ESP32 board pins of the 5 V from USB (which is where to power it without), the 3.3 V output and the grounds. */
+export const ESP32_POWER = { v5: 19, v3: 1, gnd: [14, 32, 38] } as const;
+
+/**
+ * A character LCD module (HD44780 controller) on a single row of 16 header pins. It rides on the
+ * header above the board, its screen on the side away from the pins.
+ */
+export interface LcdDef extends PartBase {
+  readonly kind: 'lcd';
+  readonly cols: number;
+  readonly rows: number;
+  readonly pinNames: readonly string[];
+}
+
+/** LCD header pins 1–16. */
+export const LCD_PIN_NAMES: readonly string[] = [
+  'VSS',
+  'VDD',
+  'V0',
+  'RS',
+  'RW',
+  'E',
+  'D0',
+  'D1',
+  'D2',
+  'D3',
+  'D4',
+  'D5',
+  'D6',
+  'D7',
+  'A',
+  'K',
+];
+
 export type PartDef =
   | DipDef
   | LedDef
@@ -216,7 +326,10 @@ export type PartDef =
   | NanoDef
   | BarGraphDef
   | NetworkDef
-  | ModuleDef;
+  | ModuleDef
+  | LcdDef
+  | PicoDef
+  | Esp32Def;
 
 /**
  * Where each LED colour starts to conduct, volts; on top of this its series resistance adds about
@@ -228,6 +341,14 @@ export const LED_VF: Readonly<Record<LedColor, number>> = { red: 1.64, yellow: 2
 /** Seven-segment pins (1–10) of segments a–g and the decimal point. The two common pins are 3 and 8. */
 export const SEGMENT_PINS: readonly number[] = [7, 6, 4, 2, 1, 9, 10, 5];
 export const SEGMENT_NAMES: readonly string[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'];
+
+/** An Arduino Mega's pins: D0 to D53, A0 to A15, and those of its power header. */
+export const MEGA_PIN_NAMES: readonly string[] = [
+  ...Array.from({ length: 54 }, (_, n) => `D${n}`),
+  ...Array.from({ length: 16 }, (_, n) => `A${n}`),
+  ...['5V', '3V3', 'GND', 'GND', 'VIN', 'RST', 'AREF'],
+];
+export const MEGA_POWER = { v5: 71, v3: 72, gnd: [73, 74], vin: 75 } as const;
 
 /** Nano header pins 1–30, counted like a DIP from TX, at the end away from the USB socket. */
 export const NANO_PIN_NAMES: readonly string[] = [
@@ -662,6 +783,42 @@ export const PART_LIST: readonly PartDef[] = [
     'INH',
     'VCC',
   ]),
+  dip('L293D', 'L293D', 'Motor driver, 2 motors both ways', [
+    'EN1,2',
+    '1A',
+    '1Y',
+    'GND',
+    'GND',
+    '2Y',
+    '2A',
+    'VCC2',
+    'EN3,4',
+    '3A',
+    '3Y',
+    'GND',
+    'GND',
+    '4Y',
+    '4A',
+    'VCC1',
+  ]),
+  dip('ULN2003A', 'ULN2003AN', '7 Darlington drivers', [
+    'IN1',
+    'IN2',
+    'IN3',
+    'IN4',
+    'IN5',
+    'IN6',
+    'IN7',
+    'GND',
+    'COM',
+    'OUT7',
+    'OUT6',
+    'OUT5',
+    'OUT4',
+    'OUT3',
+    'OUT2',
+    'OUT1',
+  ]),
   dip('NE555', 'NE555P', 'Timer', ['GND', 'TRIG', 'OUT', 'RESET', 'CTRL', 'THR', 'DIS', 'VCC'], 'timing'),
   dip('LM358', 'LM358P', 'Dual op-amp', DOUBLE_AMP, 'analog'),
   dip('MCP6002', 'MCP6002', 'Dual op-amp, rail to rail', DOUBLE_AMP, 'analog'),
@@ -745,6 +902,24 @@ export const PART_LIST: readonly PartDef[] = [
   },
   {
     kind: 'diode',
+    id: '1N5817',
+    title: '1N5817',
+    subtitle: 'Schottky diode, 1 A',
+    vf: 0.3,
+    ohms: 0.15,
+    glass: false,
+  },
+  {
+    kind: 'diode',
+    id: '1N5819',
+    title: '1N5819',
+    subtitle: 'Schottky diode, 1 A',
+    vf: 0.3,
+    ohms: 0.3,
+    glass: false,
+  },
+  {
+    kind: 'diode',
     id: '1N4733A',
     title: '1N4733A',
     subtitle: 'Zener diode, 5.1 V',
@@ -752,6 +927,30 @@ export const PART_LIST: readonly PartDef[] = [
     ohms: 1,
     glass: true,
     zener: 5.1,
+  },
+  {
+    kind: 'diode',
+    id: '1N4728A',
+    title: '1N4728A',
+    subtitle: 'Zener diode, 3.3 V',
+    vf: 0.7,
+    ohms: 1,
+    glass: true,
+    zener: 3.3,
+    zenerAmps: 0.076,
+    zenerOhms: 10,
+  },
+  {
+    kind: 'diode',
+    id: '1N4742A',
+    title: '1N4742A',
+    subtitle: 'Zener diode, 12 V',
+    vf: 0.7,
+    ohms: 1,
+    glass: true,
+    zener: 12,
+    zenerAmps: 0.021,
+    zenerOhms: 9,
   },
   {
     kind: 'transistor',
@@ -810,6 +1009,7 @@ export const PART_LIST: readonly PartDef[] = [
     pins: 9,
   },
   { kind: 'nano', id: 'nano', title: 'Arduino Nano', subtitle: 'ATmega328P', pins: 30, pinNames: NANO_PIN_NAMES },
+  { kind: 'mega', id: 'mega', title: 'Arduino Mega', subtitle: 'ATmega2560', pins: MEGA_PIN_NAMES.length, pinNames: MEGA_PIN_NAMES },
   {
     kind: 'module',
     id: 'motor-dc',
@@ -839,6 +1039,22 @@ export const PART_LIST: readonly PartDef[] = [
   },
   {
     kind: 'module',
+    id: '2N7000',
+    title: '2N7000',
+    subtitle: 'N-channel MOSFET, 200 mA',
+    pinNames: ['G', 'D', 'S'],
+    ref: 'Q',
+  },
+  {
+    kind: 'module',
+    id: 'IRF520',
+    title: 'IRF520',
+    subtitle: 'N-channel MOSFET, 9.2 A',
+    pinNames: ['G', 'D', 'S'],
+    ref: 'Q',
+  },
+  {
+    kind: 'module',
     id: 'IRF9540',
     title: 'IRF9540',
     subtitle: 'P-channel MOSFET, 19 A',
@@ -854,9 +1070,337 @@ export const PART_LIST: readonly PartDef[] = [
     subtitle: '3.3 V regulator, 800 mA',
     pinNames: ['GND', 'OUT', 'IN'],
   },
+  {
+    kind: 'module',
+    id: 'RT6150B-33',
+    title: 'RT6150B-33',
+    subtitle: '3.3 V switching regulator, 800 mA',
+    pinNames: ['IN', 'GND', 'OUT'],
+  },
+  {
+    kind: 'module',
+    id: 'oled-ssd1306',
+    title: 'OLED screen',
+    subtitle: '0.96" 128 × 64, SSD1306',
+    pinNames: ['GND', 'VCC', 'SCL', 'SDA'],
+  },
+  {
+    kind: 'module',
+    id: 'servo-sg90',
+    title: 'Micro servo',
+    subtitle: 'SG90, turns 180°',
+    pinNames: ['GND', 'VCC', 'SIG'],
+    ref: 'MT',
+    beside: true,
+  },
+  {
+    kind: 'module',
+    id: 'stepper-28byj48',
+    title: 'Stepper motor',
+    subtitle: '28BYJ-48 with a ULN2003 board',
+    pinNames: ['IN1', 'IN2', 'IN3', 'IN4', '−', '+'],
+    ref: 'MT',
+    beside: true,
+  },
+  {
+    kind: 'module',
+    id: 'relay-5v',
+    title: 'Relay',
+    subtitle: '5 V coil, 2 changeover contacts',
+    pinNames: ['COIL A', 'COM1', 'NC1', 'NO1', 'NO2', 'NC2', 'COM2', 'COIL B'],
+    ref: 'K',
+    across: { pins: 16, wide: false, legs: [1, 4, 6, 8, 9, 11, 13, 16] },
+  },
+  {
+    kind: 'module',
+    id: 'buzzer-passive',
+    title: 'Passive buzzer',
+    subtitle: 'Plays the tone it’s driven with',
+    pinNames: ['+', '−'],
+    ref: 'BZ',
+    apart: 3,
+  },
+  {
+    kind: 'module',
+    id: 'speaker-8ohm',
+    title: 'Speaker',
+    subtitle: '8 Ω, 0.25 W, 28 mm across',
+    pinNames: ['1', '2'],
+    ref: 'LS',
+    beside: true,
+  },
+  {
+    kind: 'module',
+    id: 'lcd-1602-i2c',
+    title: 'I2C LCD',
+    subtitle: '16 × 2 characters, with a PCF8574',
+    pinNames: ['GND', 'VCC', 'SDA', 'SCL'],
+    senses: [{ key: 'contrast', label: 'Contrast', unit: '%', min: 0, max: 100, step: 1, usual: 84 }],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-mpu6050',
+    title: 'Tilt sensor',
+    subtitle: 'Accelerometer and gyroscope, MPU-6050',
+    pinNames: ['INT', 'AD0', 'XCL', 'XDA', 'SDA', 'SCL', 'GND', 'VCC'],
+    senses: ['X', 'Y'].map((axis) => ({
+      key: axis.toLowerCase(),
+      label: `Tilt about ${axis}`,
+      unit: '°',
+      min: -90,
+      max: 90,
+      step: 1,
+      usual: 0,
+    })),
+  },
+  {
+    kind: 'module',
+    id: 'sensor-bme280',
+    title: 'Weather sensor',
+    subtitle: 'Temperature, humidity and pressure, BME280',
+    pinNames: ['SDA', 'SCL', 'GND', 'VIN'],
+    senses: [
+      { key: 'temperature', label: 'Temperature', unit: '°C', min: -40, max: 85, step: 0.5, usual: 22 },
+      { key: 'humidity', label: 'Humidity', unit: '%', min: 0, max: 100, step: 1, usual: 45 },
+      { key: 'pressure', label: 'Pressure', unit: 'hPa', min: 300, max: 1100, step: 1, usual: 1013 },
+    ],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-ds3231',
+    title: 'Real-time clock',
+    subtitle: 'DS3231, keeps the time and date',
+    pinNames: ['32K', 'SQW', 'SCL', 'SDA', 'VCC', 'GND'],
+    senses: [
+      {
+        key: 'cell',
+        label: 'Coin cell',
+        unit: '',
+        min: 0,
+        max: 1,
+        step: 1,
+        usual: 1,
+        choices: [
+          [1, 'In'],
+          [0, 'None'],
+        ],
+      },
+      { key: 'temperature', label: 'Temperature', unit: '°C', min: -40, max: 85, step: 0.5, usual: 22 },
+    ],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-hcsr04',
+    title: 'Distance sensor',
+    subtitle: 'Ultrasonic, HC-SR04',
+    pinNames: ['VCC', 'TRIG', 'ECHO', 'GND'],
+    senses: [{ key: 'distance', label: 'Distance', unit: 'cm', min: 2, max: 450, step: 1, usual: 30 }],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-dht22',
+    title: 'Humidity sensor',
+    subtitle: 'Temperature and humidity, DHT22',
+    pinNames: ['+', 'OUT', '−'],
+    senses: [
+      { key: 'temperature', label: 'Temperature', unit: '°C', min: -40, max: 80, step: 0.5, usual: 22 },
+      { key: 'humidity', label: 'Humidity', unit: '%', min: 0, max: 100, step: 1, usual: 45 },
+    ],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-dht11',
+    title: 'DHT11 sensor',
+    subtitle: 'Temperature and humidity, whole numbers',
+    pinNames: ['+', 'OUT', '−'],
+    senses: [
+      { key: 'temperature', label: 'Temperature', unit: '°C', min: 0, max: 50, step: 1, usual: 22 },
+      { key: 'humidity', label: 'Humidity', unit: '%', min: 20, max: 90, step: 1, usual: 45 },
+    ],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-ds18b20',
+    title: 'Thermometer',
+    subtitle: 'DS18B20, on one wire',
+    pinNames: ['GND', 'DQ', 'VDD'],
+    senses: [{ key: 'temperature', label: 'Temperature', unit: '°C', min: -55, max: 125, step: 0.5, usual: 22 }],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-tmp36',
+    title: 'Temperature sensor',
+    subtitle: 'TMP36, gives volts',
+    pinNames: ['+VS', 'VOUT', 'GND'],
+    senses: [{ key: 'temperature', label: 'Temperature', unit: '°C', min: -40, max: 125, step: 0.5, usual: 22 }],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-thermistor',
+    title: 'Thermistor',
+    subtitle: '10 kΩ at 25 °C, less when warmer',
+    pinNames: ['1', '2'],
+    ref: 'RT',
+    senses: [{ key: 'temperature', label: 'Temperature', unit: '°C', min: -40, max: 125, step: 0.5, usual: 22 }],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-light',
+    title: 'Light sensor',
+    subtitle: 'Photoresistor, GL5528',
+    pinNames: ['1', '2'],
+    ref: 'LDR',
+    senses: [
+      { key: 'light', label: 'Light', unit: 'lux', min: 0.1, max: 20_000, step: 0.1, usual: 200, byRatio: true },
+    ],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-pir',
+    title: 'Motion sensor',
+    subtitle: 'Infrared, HC-SR501',
+    pinNames: ['VCC', 'OUT', 'GND'],
+    senses: [
+      {
+        key: 'motion',
+        label: 'Movement',
+        unit: 'm',
+        min: 0,
+        max: 6,
+        step: 1,
+        usual: 0,
+        choices: [
+          [0, 'None'],
+          [2, '2 m'],
+          [6, '6 m'],
+        ],
+      },
+      { key: 'range', label: 'Sees up to', unit: 'm', min: 3, max: 7, step: 0.5, usual: 5 },
+      { key: 'delay', label: 'Stays on for', unit: 's', min: 3, max: 300, step: 1, usual: 3 },
+      {
+        key: 'repeats',
+        label: 'Jumper',
+        unit: '',
+        min: 0,
+        max: 1,
+        step: 1,
+        usual: 1,
+        choices: [
+          [1, 'H, repeats'],
+          [0, 'L, once'],
+        ],
+      },
+    ],
+  },
+  {
+    kind: 'module',
+    id: 'pixels-ws2812-8',
+    title: 'LED stick',
+    subtitle: '8 colour LEDs, WS2812B',
+    pinNames: ['GND', 'DIN', 'VCC', 'DOUT'],
+    ref: 'D',
+    beside: true,
+  },
+  {
+    kind: 'module',
+    id: 'pixels-ws2812-16',
+    title: 'LED ring',
+    subtitle: '16 colour LEDs, WS2812B',
+    pinNames: ['GND', 'DIN', 'VCC', 'DOUT'],
+    ref: 'D',
+    beside: true,
+  },
+  {
+    kind: 'module',
+    id: 'rgb-led',
+    title: 'RGB LED',
+    subtitle: 'Red, green and blue in one, common cathode',
+    pinNames: ['R', '−', 'G', 'B'],
+    ref: 'D',
+  },
+  {
+    kind: 'module',
+    id: 'rgb-led-ca',
+    title: 'RGB LED',
+    subtitle: 'Red, green and blue in one, common anode',
+    pinNames: ['R', '+', 'G', 'B'],
+    ref: 'D',
+  },
+  {
+    kind: 'module',
+    id: 'matrix-max7219',
+    title: 'LED matrix',
+    subtitle: '8 × 8 red LEDs, MAX7219',
+    pinNames: ['DOUT', 'VCC', 'GND', 'DIN', 'CS', 'CLK'],
+    beside: true,
+  },
+  {
+    kind: 'module',
+    id: 'tm1637',
+    title: 'Clock display',
+    subtitle: '4 digits and a colon, TM1637',
+    pinNames: ['CLK', 'DIO', 'VCC', 'GND'],
+    beside: true,
+  },
+  {
+    kind: 'module',
+    id: 'keypad-4x4',
+    title: 'Keypad',
+    subtitle: '16 keys, 4 × 4',
+    pinNames: ['R1', 'R2', 'R3', 'R4', 'C1', 'C2', 'C3', 'C4'],
+    ref: 'KP',
+    beside: true,
+  },
+  {
+    kind: 'module',
+    id: 'joystick-ky023',
+    title: 'Joystick',
+    subtitle: 'Two axes and a switch, KY-023',
+    pinNames: ['GND', '+5V', 'VRx', 'VRy', 'SW'],
+    ref: 'JS',
+    beside: true,
+    senses: [
+      { key: 'x', label: 'Left to right', unit: '%', min: -100, max: 100, step: 1, usual: 0 },
+      { key: 'y', label: 'Up to down', unit: '%', min: -100, max: 100, step: 1, usual: 0 },
+    ],
+  },
+  {
+    kind: 'module',
+    id: 'sensor-ir',
+    title: 'Remote control',
+    subtitle: 'Infrared, with its receiver',
+    pinNames: ['OUT', 'GND', 'VCC'],
+    beside: true,
+  },
+  {
+    kind: 'lcd',
+    id: 'lcd-1602',
+    title: 'LCD',
+    subtitle: '16 × 2 characters',
+    cols: 16,
+    rows: 2,
+    pinNames: LCD_PIN_NAMES,
+  },
+  {
+    kind: 'esp32',
+    id: 'esp32',
+    title: 'ESP32',
+    subtitle: 'NodeMCU-32S, with WiFi',
+    pins: 38,
+    pinNames: ESP32_PIN_NAMES,
+  },
+  { kind: 'pico', id: 'pico', title: 'Raspberry Pi Pico', subtitle: 'RP2040', pins: 40, pinNames: PICO_PIN_NAMES },
 ];
 
-export const PARTS: Readonly<Record<string, PartDef>> = Object.fromEntries(PART_LIST.map((p) => [p.id, p]));
+/** The 74HC chips with a 74LS twin that is drawn the same. */
+const hcTwins = (['02', '10', '11', '14', '27', '74', '125', '138', '139', '157', '161', '193', '245', '273'] as const).map((no) => {
+  const twin = PART_LIST.find((p) => p.id === `74LS${no}`) as DipDef;
+  return dip(`74HC${no}`, `SN74HC${no}N`, twin.subtitle, [...twin.pinNames], twin.family, twin.wide);
+});
+
+export const PARTS: Readonly<Record<string, PartDef>> = Object.fromEntries(
+  [...PART_LIST, ...hcTwins].map((p) => [p.id, p]),
+);
 
 /** How many legs a part has (and so how many holes it takes). */
 export function pinCount(def: PartDef): number {
@@ -869,6 +1413,9 @@ export function pinCount(def: PartDef): number {
       return 2;
     case 'dip':
     case 'nano':
+    case 'mega':
+    case 'pico':
+    case 'esp32':
     case 'network':
       return def.pins;
     case 'bargraph':
@@ -880,6 +1427,7 @@ export function pinCount(def: PartDef): number {
     case 'transistor':
       return 3;
     case 'module':
+    case 'lcd':
       return def.pinNames.length;
     case 'button':
       return 4;
@@ -888,4 +1436,11 @@ export function pinCount(def: PartDef): number {
     case 'display':
       return 10;
   }
+}
+
+export function formatOhms(ohms: number): string {
+  const trim = (v: number): string => String(Number(v.toFixed(2)));
+  if (ohms >= 1e6) return `${trim(ohms / 1e6)} MΩ`;
+  if (ohms >= 1e3) return `${trim(ohms / 1e3)} kΩ`;
+  return `${trim(ohms)} Ω`;
 }
