@@ -14,4 +14,4 @@ Files used to share code through global names. A missing file was only noticed w
 
 ## Consequences
 
-- `src/main.js` imports the entry file of each part in the order they depend on each other.
+- `apps/website/src/main.js` imports the entry file of each part in the order they depend on each other.

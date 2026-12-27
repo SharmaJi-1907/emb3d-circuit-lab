@@ -30,13 +30,13 @@ It works offline, needs no account, and sends nothing anywhere.
 |---|---|
 | **Live circuit simulation** | Voltages, currents, an oscilloscope, and warnings in plain words before a part would burn out |
 | **3D breadboard** | Anu places the parts and the wires by itself. The breadboard always has the same wiring as the schematic |
-| **142 parts** | Logic chips, timers, op-amps, regulators, transistors, sensors, displays, motors and more, each with a 3D model |
+| **142 parts** | Logic chips, timers, op-amps, regulators, transistors, sensors, displays, motors and more, with 3D models. The number includes 22 of the boards |
 | **23 boards** | Arduino, Raspberry Pi Pico, ESP32, ESP8266, STM32, Teensy and micro:bit, with every pin explained |
 | **Code editor** | Arduino C++, C, C++, assembly and MicroPython, with a serial monitor, a plotter and clear error messages |
 | **Virtual boards** | Uno, Nano, Mega, Pico and ESP32 run real programs inside your circuit |
 | **Debugger** | Stop at a line, step through the program and look at its variables (Uno and Nano) |
 | **Open part data** | Pins, limits and symbols in our own words, each with its source |
-| **28 examples** | From the first LED to a thermometer with a display, each with something to try |
+| **28 examples** | From the first LED to a thermometer with a display, each with what you learn from it |
 
 ## A closer look
 
@@ -71,12 +71,12 @@ To build the installers (`.deb` and AppImage) yourself, run `npm run anu:package
 | Language | On a virtual board | On a real board |
 |---|---|---|
 | Arduino C++ | Uno, Nano, Mega, Pico | Boards with an installed board pack |
-| C++ with its own `main()` | Uno, Nano, Mega | AVR boards and Pico |
+| C++ in `main.cpp` | Uno, Nano, Mega | AVR boards and Pico |
 | C and assembly | Uno, Nano, Mega | AVR boards |
 | MicroPython | Pico, ESP32 | Pico, ESP32 and ESP8266 |
 
 > [!NOTE]
-> Anu is in active development and has no release yet. Uploading to real boards is built but still needs testing on hardware, and Windows support is in progress. The current limits are in [Known issues](docs/KNOWN_ISSUES.md).
+> Anu is in active development. The tag `v0.1.0-alpha.1` marks a first preview of the source code, and there are no installers to download yet. Uploading to real boards is built but still needs testing on hardware, and Windows has not been tried yet. The current limits are in [Known issues](docs/KNOWN_ISSUES.md).
 
 ## How it is built
 
@@ -138,6 +138,6 @@ npm test            # everything, before a pull request
 
 ## Licence and credits
 
-Anu is free software under the [GNU General Public License, version 3 or later](LICENSE).
+Anu is free software under the [GNU General Public License, version 3 or later](LICENSE). Copyright © 2026 the Anu contributors.
 
 The circuit simulator builds on a changed copy of the MIT-licensed engine of [Bredbord](packages/sim/vendor/bredbord/README.md). Work by others keeps its own licence: see the [engine's notices](packages/sim/vendor/bredbord/NOTICES.md) and the [virtual boards' licences](packages/sim/assets/LICENCES.txt). Product names belong to their owners. Anu is not connected to them.

@@ -4,6 +4,8 @@ Problems we know about and have not fixed yet. If you find a new one, please [op
 
 🟠 important · 🟡 medium · ⚪ small
 
+The code in the first column is our reference for the problem. Please quote it in an issue.
+
 ## Not tried yet
 
 - **No real board has been connected yet.** Upload, the serial monitor and installing MicroPython were tested with stand-ins only.
@@ -29,10 +31,9 @@ Problems we know about and have not fixed yet. If you find a new one, please [op
 | # | | Problem |
 |---|---|---|
 | D111 | 🟡 | With two boards in a circuit, only the first gets the program |
-| D124 | ⚪ | The virtual ESP32 runs MicroPython only, has no Wi-Fi, and always reports "power on" as the reason of a reset |
+| D124 | ⚪ | The virtual ESP32 runs MicroPython only, has no Wi-Fi, and always reports "power on" as the reason for a reset |
 | D99 | ⚪ | "Back to time zero" also empties the EEPROM of the virtual board |
 | D113 | ⚪ | Debugger: breakpoints are not saved, they cannot have a condition, and only the variables of the innermost function and of the whole program are shown |
-| D121 | ⚪ | Programs on the virtual Uno run 4 to 9% slower than they did before the virtual Mega was added |
 | D132 | ⚪ | Another program on the same computer can stop Anu from opening a serial port. Anu closes the port and says so. The other program cannot read or write the board |
 
 ## Parts and boards data

@@ -34,7 +34,7 @@ npm run test:desktop  # Playwright: the real desktop app, apps/desktop/e2e (need
 
 - **ngspice as the referee:** its largest time step is 1/1000 of the signal's period or less, and the number is checked again at half that step.
 - **Speed is measured by hand** before a release, not in the automatic tests, because shared computers are too uneven.
-- **The real arduino-cli** is used when it is there; otherwise those tests are skipped and say so. `ANU_TEST_ARDUINO_DATA=<folder>` names the board packs to use, and `ANU_TEST_NETWORK=1` also tries the real download.
+- **The real arduino-cli** is used when it is there; otherwise those tests are skipped and say so. `ANU_TEST_ARDUINO_DATA=<folder>` names the board packs to use, `ANU_TEST_PICO_DATA=<folder>` does the same for the pack of the Raspberry Pi Pico, and `ANU_TEST_NETWORK=1` also tries the real download.
 - **The programs the simulator tests run** (`packages/sim/test/programs`) are built once and kept. `build-debug.ts` in that folder builds the one for the debugger again; it needs `ANU_TEST_ARDUINO_DATA`.
 - **A window test must not look at a blinking LED at a steady pace:** it can look each time in the same half of the blink. Use uneven or short intervals.
 - A sample project from every released version stays in the tests, and must always open.
@@ -48,4 +48,4 @@ npm run test:desktop  # Playwright: the real desktop app, apps/desktop/e2e (need
 
 ## The website demo
 
-`npm run test:smoke` runs the browser tests of the website in `apps/website`. They use the installed Google Chrome.
+`npm run test:website` runs the browser tests of the website in `apps/website`. They use the installed Google Chrome.

@@ -27,7 +27,7 @@ Anu does not use these, or does them itself:
 - the sketches built into the Nano (`Pins`, `blink`, `SKETCHES`, `sketchOf`, `BOOT_TIME` in `sim/nano.ts`). A Nano
   without a program does nothing: every pin is an input. A program starts at once, with no wait for a bootloader
 
-The 5V and 3.3 V pins of the boards, VIN and the USB cable are parts of ours round them (`packages/sim/src/boards`):
+The 5 V and 3.3 V pins of the boards, VIN and the USB cable are our own parts around the chip (`packages/sim/src/boards`):
 the engine's `LD1117V33`, `L7805`, `RT6150B-33`, Schottky diodes and a supply.
 
 ### Added
@@ -57,7 +57,7 @@ the engine's `LD1117V33`, `L7805`, `RT6150B-33`, Schottky diodes and a supply.
   100 LEDs
 - `index.js` also gives out `parseFirmwareHex` and `encodeBytes`, to turn a compiled program (Intel HEX) into what
   `firmware` in a part takes. `index.d.ts` has `firmware`, `mcus`, `nextEventTime()`, `restart()` and `type()`, which
-  the engine had all along. So are `modules`, `lcds`, `segments`, `setWallClock()`, `makePico()`, `makeEsp32()`, the second
+  the engine had all along. The same is true of `modules`, `lcds`, `segments`, `setWallClock()`, `makePico()`, `makeEsp32()`, the second
   argument of `update()` (the keys held down) and the classes of the modules that our code reads
 - a watcher for a board's program, for the debugger (`ProgramWatch` in `sim/chips.ts`, `watch(id, watch)` and
   `rouse(id)` in `Simulator`, also in `index.d.ts`). It marks instructions; before a marked one runs it is asked

@@ -19,4 +19,4 @@
 
 ## Design decisions
 
-Why Anu is built the way it is, one short file for each decision: [decisions/](decisions/).
+Why Anu is built the way it is, one short file for each decision: [decisions/](decisions/). The numbers 0004 to 0009 are not used.

@@ -6,9 +6,9 @@ What works, what comes next, and what is planned for later. The order can change
 
 - Circuit editor with live voltages, currents, warnings and an oscilloscope
 - The circuit on a 3D breadboard, wired automatically from the schematic
-- 142 parts and 23 boards with 3D models, pins, limits and sources
+- 142 parts (22 of the boards among them) and 23 boards, with 3D models, pins, limits and sources
 - Programs on a virtual Uno, Nano, Mega, Raspberry Pi Pico and ESP32
-- Code editor with C, C++, assembly and MicroPython, a serial monitor and a plotter
+- Code editor with Arduino C++, C, C++, assembly and MicroPython, a serial monitor and a plotter
 - Line-by-line debugger for the virtual Uno and Nano
 - 28 guided examples
 - Exact answers to electronics questions, without the internet

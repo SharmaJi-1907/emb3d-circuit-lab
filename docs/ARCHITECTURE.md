@@ -23,7 +23,7 @@ The simulator has its own process, so a crash or an endless loop there cannot fr
 | `packages/document` | The project: commands, undo, nets, file format. `@anu/document/disk` does the safe saving and is for the main process only | `contract` |
 | `packages/sim` | Runs a circuit and sends its values. The only package that uses `vendor/bredbord` | `contract`, `parts`, `boards` |
 | `packages/build` | Builds code and installs board packs and libraries, with arduino-cli. Main process only | `contract`, `document` |
-| `packages/devices` | Real boards: ports, serial monitor, upload, connection check. Main process only | `contract`, `build` |
+| `packages/devices` | Real boards: ports, serial monitor, upload, connection check. Main process only | `contract`, `document`, `build` |
 | `packages/search` | Exact answers from Anu's own data, each with its source | `contract`, `parts`, `boards` |
 | `packages/ui` | The window. It reaches the computer only through `Host` | `contract`, `document`, `parts`, `boards`, `search` |
 | `apps/desktop` | Electron: main process, preload script, trust in projects, installers | All of them |

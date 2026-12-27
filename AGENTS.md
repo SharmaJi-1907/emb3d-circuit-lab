@@ -51,7 +51,7 @@ Update them in the same pull request:
 | An important decision is made | A new file in [docs/decisions/](docs/decisions/) |
 
 - Write short, plain English.
-- Public files do not name products we studied and do not hold research notes. Credits required by a licence stay.
+- Public files describe Anu itself: they do not name or compare other products. Credits and sources that a licence or a value needs stay.
 
 ## Git
 

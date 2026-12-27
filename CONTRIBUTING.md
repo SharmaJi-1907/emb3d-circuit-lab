@@ -13,7 +13,7 @@ By taking part you agree to our [code of conduct](CODE_OF_CONDUCT.md). Your cont
 
 ## Set up
 
-You need Linux, [Node.js](https://nodejs.org) 22.12 or newer, and Google Chrome for the browser tests.
+You need Linux, [Node.js](https://nodejs.org) 22.12 or newer, and Git. The browser tests also need Google Chrome and the font Noto Sans (`sudo apt install fonts-noto-core` on Debian and Ubuntu), because they measure text.
 
 ```bash
 git clone https://github.com/SharmaJi-1907/emb3d-circuit-lab.git anu
@@ -25,10 +25,12 @@ npm run anu
 | Command | What it does |
 |---|---|
 | `npm run anu` | Build and start the desktop app |
-| `npm run anu:browser` | The window in a browser, quick to work on (port 3100) |
+| `npm run anu:browser` | The window in a browser, quick to work on: http://localhost:3100/dev/ |
+| `npm run lint` | ESLint, with no warnings allowed |
+| `npm run typecheck` | The TypeScript compiler on all packages |
 | `npm run test:unit` | Unit tests |
 | `npm run test:window` | Tests of the window in a browser |
-| `npm run test:desktop` | Tests of the real desktop app |
+| `npm run test:desktop` | Tests of the real desktop app (not part of `npm test`) |
 | `npm test` | Everything before a pull request |
 
 How the packages fit together is in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -39,7 +41,7 @@ A part is data. The window needs no change for it.
 
 1. **Describe it** in the fitting file in `packages/parts/src`, for example `diodes.ts` or `gates.ts`. The type is `PartDef` in `packages/contract/src/parts.ts`: name, pins, symbol, body, facts and sources. The quickest way is to copy a similar part. In a new file, also add its list to `index.ts`.
 2. **Give every value a source.** Use the maker's data sheet and link to it. If a value is only an assumption of the simulator, say so. Never guess.
-3. **Say how it behaves** in `packages/sim/src`. Many families, such as logic chips, only need a new entry.
+3. **Say how it behaves** in `packages/sim/src/devices.ts`, which says which part of the engine each of ours is. Many families, such as logic chips, only need a new entry.
 4. **Check its 3D model.** `body.shape` names a model from `packages/ui/src/models`. Most packages exist already.
 5. **Make its picture** with `node packages/ui/dev/make-pictures.mjs`.
 6. **Test it.** Compare the simulator with the data sheet or a formula. General tests for all parts run by themselves with `npm run test:unit`.

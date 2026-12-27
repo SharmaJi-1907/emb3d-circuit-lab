@@ -2,7 +2,7 @@
 
 For anyone who opens Anu for the first time. No experience needed.
 
-**Start it:** `npm run anu` in the project folder, or the installed app. Anu works without the internet. Only two things download something, and Anu asks first: the build tools and board packs.
+**Start it:** `npm run anu` in the project folder, or the installed app. Anu works without the internet. It downloads something only when you ask for it or agree to it: the build tools, board packs, libraries, and MicroPython for a real board.
 
 ## Your first circuit (2 minutes)
 
@@ -53,7 +53,7 @@ This works for Arduino programs on the virtual Uno and Nano, not on a real board
 | Language | On a virtual board | On a real board (not tried yet) |
 |---|---|---|
 | Arduino C++ | Uno, Nano, Mega, Pico | Those, and ESP32, ESP8266 and STM32 boards once their pack is installed |
-| C++ with its own `main()` | Uno, Nano, Mega | Arduino boards with an AVR chip, Pico |
+| C++ in `main.cpp`, with your own `main()` on an AVR chip | Uno, Nano, Mega | Arduino boards with an AVR chip, Pico |
 | C, assembly | Uno, Nano, Mega | Arduino boards with an AVR chip |
 | MicroPython | Pico, ESP32 | Pico, ESP32 and ESP8266 boards. Anu can put MicroPython on them first |
 | Rust | Not yet | Not yet |
@@ -100,7 +100,7 @@ When you build a project that somebody else made, Anu asks whether you trust the
 ## What Anu cannot do yet
 
 - Build or run Rust.
-- Run Arduino C++ on the virtual ESP32, or use its wifi. MicroPython works.
+- Run Arduino C++ on the virtual ESP32, or use its Wi-Fi. MicroPython works.
 - Run programs on the other virtual boards (ESP8266, STM32, Pico 2 and more).
 - Keep two boards with different programs in one project.
 - Show a circuit on perfboard, or on a small breadboard.

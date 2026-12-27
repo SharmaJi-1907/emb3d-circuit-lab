@@ -10,7 +10,7 @@ The first version of **Anu**, a free electronics lab for the desktop.
 
 **Circuits**
 - A circuit editor with live voltages and currents, glowing LEDs, undo, and full use from the keyboard.
-- 142 parts: passive parts, transistors, logic chips, timers, op-amps, regulators, sensors, displays, motors and more.
+- 142 parts, among them 22 of the boards: passive parts, transistors, logic chips, timers, op-amps, regulators, sensors, displays, motors and more.
 - A two-channel oscilloscope, and meters with average and RMS values.
 - Warnings in plain words, for example for a missing resistor, a short circuit or 5 V on a 3.3 V pin.
 - Sound for buzzers and the speaker, off at first.
@@ -21,7 +21,7 @@ The first version of **Anu**, a free electronics lab for the desktop.
 
 **Code**
 - Virtual Arduino Uno, Nano and Mega, Raspberry Pi Pico and ESP32 that run real programs in the circuit.
-- An editor for Arduino C++, C, assembly and MicroPython, with mistakes explained in plain words.
+- An editor for Arduino C++, C, C++, assembly and MicroPython, with mistakes explained in plain words.
 - A serial monitor with a plotter, board packs and libraries.
 - A line-by-line debugger for the virtual Uno and Nano.
 - Pin names from the circuit, in a file `pins.h` that Anu keeps up to date.
@@ -42,6 +42,6 @@ The first version of **Anu**, a free electronics lab for the desktop.
 - Anu asks before it builds a project from somebody else, and before it erases a board.
 - Downloads are checked before they are used.
 
-## [1.0.0] — Website demo
+## Before Anu: the website demo
 
-- **CircuitLab**, the browser demo that this project started with: a 3D component viewer, a circuit simulator, board pinouts and a component library. It is kept in `apps/website` and gets no new features.
+- The browser demo that this project started with: a 3D component viewer, a circuit simulator, board pinouts and a component library. It is kept in `apps/website` and gets no new features.
