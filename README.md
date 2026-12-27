@@ -26,7 +26,7 @@ It works offline, needs no account, and sends nothing anywhere.
 
 ## Features
 
-| | |
+| Feature | What it does |
 |---|---|
 | **Live circuit simulation** | Voltages, currents, an oscilloscope, and warnings in plain words before a part would burn out |
 | **3D breadboard** | Anu places the parts and the wires by itself. The breadboard always has the same wiring as the schematic |
