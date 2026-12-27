@@ -1,72 +1,143 @@
-# Anu
+<div align="center">
 
-A free, offline electronics lab for your computer. Draw a circuit, switch it on, and watch the voltages and currents live. Write the code for an Arduino, run it on a virtual board in your circuit, then put it on a real one.
+<img src="docs/images/banner.png" alt="Anu, the free electronics lab for your computer. Draw a circuit, see it on a 3D breadboard, program it and run it." width="100%">
 
-> **Status:** being built, not released yet. Linux first; Windows later. The plan is in [docs/planning/ANU_PLAN.md](docs/planning/ANU_PLAN.md).
+<br>
 
-## Quick start
+[![CI](https://github.com/SharmaJi-1907/emb3d-circuit-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/SharmaJi-1907/emb3d-circuit-lab/actions/workflows/ci.yml)
+[![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-3cc8f0)](LICENSE)
+![Platform: Linux](https://img.shields.io/badge/platform-Linux-ffc94d)
+![TypeScript: strict](https://img.shields.io/badge/TypeScript-strict-3178c6)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-41d392)](CONTRIBUTING.md)
+
+**[Get started](#get-started)** · **[User guide](docs/guides/USING_ANU.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Roadmap](docs/ROADMAP.md)** · **[Contribute](CONTRIBUTING.md)**
+
+</div>
+
+## What is Anu?
+
+Anu is a free, open-source desktop app for learning and building electronics. Draw a circuit, see the same circuit on a 3D breadboard, write its program, and watch everything run: voltages, currents, lights, displays and motors.
+
+It works offline, needs no account, and sends nothing anywhere.
+
+<p align="center">
+  <img src="docs/images/running-light.webp" alt="A running light: an Arduino Uno and a shift register switch eight LEDs one after the other, in the schematic and on the 3D breadboard at the same time" width="100%">
+</p>
+
+## Features
+
+| | |
+|---|---|
+| **Live circuit simulation** | Voltages, currents, an oscilloscope, and warnings in plain words before a part would burn out |
+| **3D breadboard** | Anu places the parts and the wires by itself. The breadboard always has the same wiring as the schematic |
+| **142 parts** | Logic chips, timers, op-amps, regulators, transistors, sensors, displays, motors and more, each with a 3D model |
+| **23 boards** | Arduino, Raspberry Pi Pico, ESP32, ESP8266, STM32, Teensy and micro:bit, with every pin explained |
+| **Code editor** | Arduino C++, C, C++, assembly and MicroPython, with a serial monitor, a plotter and clear error messages |
+| **Virtual boards** | Uno, Nano, Mega, Pico and ESP32 run real programs inside your circuit |
+| **Debugger** | Stop at a line, step through the program and look at its variables (Uno and Nano) |
+| **Open part data** | Pins, limits and symbols in our own words, each with its source |
+| **28 examples** | From the first LED to a thermometer with a display, each with something to try |
+
+## A closer look
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/breadboard.png" alt="A thermometer with a display on the 3D breadboard. The display shows 21.8 degrees"><br><b>3D breadboard.</b> A thermometer with a working display.</td>
+    <td width="50%"><img src="docs/images/library-board.png" alt="The Library with a 3D model of an ESP32 board and a table of its pins"><br><b>Library.</b> Every board in 3D, with what each pin can do.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/code.png" alt="The code editor with an Arduino program, the build result and the serial monitor"><br><b>Code.</b> Build, run and debug in the same window.</td>
+    <td><img src="docs/images/library-chip.png" alt="A 74HC595 chip in 3D with its 16 pins named and described"><br><b>Chips.</b> Pins, values, symbol and sources.</td>
+  </tr>
+</table>
+
+## Get started
+
+You need Linux, [Node.js](https://nodejs.org) 22.12 or newer, and Git.
 
 ```bash
-nvm use           # Node 22.12 or newer
+git clone https://github.com/SharmaJi-1907/emb3d-circuit-lab.git anu
+cd anu
 npm install
-npm run anu       # build and start Anu
+npm start
 ```
 
-| Command | What it does |
-|---|---|
-| `npm run anu` | Build and start Anu |
-| `npm run anu:browser` | Anu's window in a browser, for development (port 3100) |
-| `npm run anu:package` | Make the Linux installers in `apps/desktop/release/` |
-| `npm test` | Everything: lint, types, unit tests and browser tests (use before every commit) |
-| `npm run test:anu` | Only Anu's tests |
+Then open **Learn**, choose **Light an LED**, and press the green **Run**. The [user guide](docs/guides/USING_ANU.md) takes you from there to your first program.
 
-The browser tests use the Google Chrome installed on your machine.
+To build the installers (`.deb` and AppImage) yourself, run `npm run anu:package`. They appear in `apps/desktop/release/`.
 
-New here? Read [Using Anu](docs/guides/USING_ANU.md): your first circuit and your first program in a few minutes.
+## What runs where
 
-## How Anu is put together
+| Language | On a virtual board | On a real board |
+|---|---|---|
+| Arduino C++ | Uno, Nano, Mega, Pico | Boards with an installed board pack |
+| C++ with its own `main()` | Uno, Nano, Mega | AVR boards and Pico |
+| C and assembly | Uno, Nano, Mega | AVR boards |
+| MicroPython | Pico, ESP32 | Pico, ESP32 and ESP8266 |
+
+> [!NOTE]
+> Anu is in active development and has no release yet. Uploading to real boards is built but still needs testing on hardware, and Windows support is in progress. The current limits are in [Known issues](docs/KNOWN_ISSUES.md).
+
+## How it is built
+
+```mermaid
+flowchart LR
+  subgraph window["Window (sandboxed)"]
+    ui["ui<br/>schematic, 3D, code"]
+    search["search<br/>exact answers"]
+  end
+  subgraph app["Desktop app"]
+    main["main process<br/>files and permissions"]
+    build["build<br/>compilers"]
+    devices["devices<br/>ports and upload"]
+  end
+  subgraph simulator["Simulator process"]
+    sim["sim<br/>circuit and virtual boards"]
+  end
+  data[("parts and boards<br/>data with sources")]
+  ui <--> main
+  ui <--> sim
+  ui --- search
+  main --- build
+  main --- devices
+  data --- ui
+  data --- sim
+```
 
 ```
-├── apps/desktop/        Electron: the window's frame, files, and the simulator's process
-├── packages/
-│   ├── contract/        Messages and data types that everyone shares
-│   ├── document/        The project: circuit, commands, undo, nets, files
-│   ├── parts/           Every part as data, each with its source
-│   ├── boards/          Uno, Nano and ESP32 DevKit as data: pins, facts, 3D shape
-│   ├── sim/             The live simulator, with a virtual Uno and Nano
-│   ├── build/           Building code with arduino-cli
-│   ├── devices/         Real boards: ports, serial monitor, upload, connection check
-│   ├── search/          Exact answers from Anu's own data, for the Ask screen
-│   └── ui/              The window: circuit, 3D boards, code, ask
-├── src/                 CircuitLab, the older website demo
-└── docs/                All documentation
+apps/
+  desktop/      The desktop app (Electron)
+  website/      An earlier browser demo, kept working
+packages/
+  contract/     The types and messages everything shares
+  document/     Projects: circuit, undo, files
+  parts/        Every part as data
+  boards/       Every board as data
+  sim/          The simulator and the virtual boards
+  build/        Compiling programs
+  devices/      Real boards: ports, serial monitor, upload
+  search/       Answers from Anu's own data
+  ui/           The window
+docs/           Guides, architecture and rules
 ```
 
-Details: [docs/planning/ARCHITECTURE.md](docs/planning/ARCHITECTURE.md)
+Anu is written in strict TypeScript, with Electron, Three.js and Canvas 2D, and no UI framework. More in [Architecture](docs/ARCHITECTURE.md).
 
-## The older website demo
+## Contribute
 
-CircuitLab is the browser demo this project started with. It still works, but gets no new features.
+Contributions of every size are welcome: a new part, a clearer sentence, a bug report, or a test on a real board. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Start it at http://localhost:3000 |
-| `npm run build` | Build it into `dist/` |
-| `npm run test:smoke` | Run its browser tests |
+```bash
+npm run test:anu    # types, unit tests and window tests
+npm test            # everything, before a pull request
+```
 
-## Documentation
+- **Found a bug?** [Open an issue](https://github.com/SharmaJi-1907/emb3d-circuit-lab/issues/new/choose)
+- **Found a security problem?** Please report it [privately](SECURITY.md)
+- **All documents:** [docs/README.md](docs/README.md)
 
-- [docs/README.md](docs/README.md): the index of every doc
-- [docs/context/PROJECT_CONTEXT.md](docs/context/PROJECT_CONTEXT.md): where the project is right now
-- [docs/planning/ANU_PLAN.md](docs/planning/ANU_PLAN.md): the plan
-- [docs/guides/LEARNING_GUIDE.md](docs/guides/LEARNING_GUIDE.md): how the website demo's code works, in plain English
-- [CONTRIBUTING.md](CONTRIBUTING.md): how to help · [AGENTS.md](AGENTS.md): rules for AI tools · [SECURITY.md](SECURITY.md): reporting a problem
-- [CHANGELOG.md](CHANGELOG.md): everything that changed
+## Licence and credits
 
-## Tech
+Anu is free software under the [GNU General Public License, version 3 or later](LICENSE).
 
-[Electron](https://www.electronjs.org) · TypeScript · Canvas 2D · a copy of the simulation engine of [Bredbord](packages/sim/vendor/bredbord/README.md) (MIT) · [Vite](https://vitejs.dev) · [Vitest](https://vitest.dev) and [Playwright](https://playwright.dev) for tests
-
-## Licence
-
-[GPL-3.0-or-later](LICENSE). Parts made by others keep their own licences.
+The circuit simulator builds on a changed copy of the MIT-licensed engine of [Bredbord](packages/sim/vendor/bredbord/README.md). Work by others keeps its own licence: see the [engine's notices](packages/sim/vendor/bredbord/NOTICES.md) and the [virtual boards' licences](packages/sim/assets/LICENCES.txt). Product names belong to their owners. Anu is not connected to them.
