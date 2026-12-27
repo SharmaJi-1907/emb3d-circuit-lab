@@ -2,6 +2,21 @@
 
 The rules every change follows. [AGENTS.md](../../AGENTS.md) has the short version; this file has the details. When a rule changes, change it here and in AGENTS.md's summary.
 
+## Anu (`apps/`, `packages/`)
+
+- Strict TypeScript, checked by `npm run typecheck`. Only syntax that can be erased: no enums, no parameter properties.
+- **A project changes only through a command** in `packages/document`, so undo always works.
+- **`packages/contract` is shared by everyone.** The owner reviews a change to it, and to the file format ([ADR 0014](../decisions/0014-project-format.md)).
+- Import another package only by its name (`@anu/document`), never by a path into its folder.
+- Parts and boards are data. A new part needs no change in the window.
+- Every value has a source. When there is none, say "model-only", and never guess.
+- Only `packages/sim` uses the vendored engine. Every change to vendored files is listed in its README.
+- Warnings say in plain words what is wrong and what to do.
+- Maths and logic are kept apart from the page, so they can be tested without a browser.
+- Comments are short, in simple English, and say why.
+
+**The rest of this page is for the website demo in `src/`,** except "Keeping it clean", which applies everywhere.
+
 ## Style
 
 - 2-space indent, UTF-8, LF line endings (enforced by `.editorconfig`).
@@ -45,10 +60,3 @@ The rules every change follows. [AGENTS.md](../../AGENTS.md) has the short versi
 - Engine animations are **time-based**, never per frame.
 - Don't edit `dist/` (generated) or `node_modules/`.
 - The old `legacy/` folder was deleted in branch #6. Old data worth restoring is listed under E1 in [FIX_PLAN.md](../archive/FIX_PLAN.md), with the `git show` command to get it back.
-
-## From the roadmap on
-
-- Types: JSDoc + `checkJs`, starting with data and services (Phase 0).
-- The simulator engine runs in a Web Worker, and the drawing code and the maths are kept apart ([ADR 0005](../decisions/0005-simulator-engine.md)).
-- Never copy code from GPL projects (Falstad CircuitJS, SimulIDE, QEMU, simavr): CircuitLab is MIT.
-- Inline `onclick` handlers are replaced by `addEventListener` in Phase 0, so the security headers can forbid inline scripts. Don't add new ones.

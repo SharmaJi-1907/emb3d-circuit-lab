@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with CircuitLab. It is open source under the MIT licence.
+Thanks for helping with Anu. It is open source under the [GPL-3.0-or-later](LICENSE) licence.
 
 ## Before you start
 
@@ -15,7 +15,7 @@ Thanks for helping with CircuitLab. It is open source under the MIT licence.
 3. Test it ([TESTING_STRATEGY.md](docs/rules/TESTING_STRATEGY.md)):
    - `npm test` and `npm run build` must pass.
    - A new test must fail before your change and pass after it.
-   - Open the app with `npm run dev`, and check that the browser console (F12) shows **no red errors** on the screens you touched.
+   - Start Anu with `npm run anu`, and check that the console (F12) shows **no red errors** on the screens you touched. For the website demo, use `npm run dev`.
 4. Update the docs in the same PR ([AGENTS.md](AGENTS.md), "Keeping the docs current").
 5. Open a PR into the phase branch, and go through [REVIEW_CHECKLIST.md](docs/rules/REVIEW_CHECKLIST.md) ("Feature PR").
 

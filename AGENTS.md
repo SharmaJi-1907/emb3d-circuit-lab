@@ -4,14 +4,22 @@ The rules for **every AI agent** working in this repository (Claude Code, Cursor
 
 ## Project
 
-CircuitLab (`emb3d-circuit-lab`) is an open-source (MIT) browser electronics lab: a 3D component viewer, circuit simulator, component library, board pinouts, datasheets and an assistant. It is built with vanilla JS, Vite 8 (Node 20.19+), Three.js r186 (bundled from npm) and Canvas 2D, with no framework. It is growing from a working demo into a public product: [ROADMAP.md](docs/planning/ROADMAP.md).
+**Anu** is a free, offline, open-source (GPL-3.0-or-later) desktop electronics lab, for Linux first and Windows later: draw a circuit, see it work, write the code, run it on a virtual board, then on a real one. The plan is [ANU_PLAN.md](docs/planning/ANU_PLAN.md). It is built with Electron, strict TypeScript and Canvas 2D, with no UI framework, in `apps/` and `packages/`.
+
+`src/` holds the older **CircuitLab** website (vanilla JS, Vite, Three.js). It is only a demo: keep it working, and add nothing to it.
+
+Node 22.12 or newer is needed (`nvm use` reads `.nvmrc`).
 
 ```bash
-npm run dev          # http://localhost:3000
-npm run build        # → dist/
-npm test             # lint + smoke tests (must pass before every commit)
+npm run anu          # build and start Anu
+npm run anu:browser  # Anu's window in a browser, for development: http://localhost:3100
+npm run anu:package  # Linux installers → apps/desktop/release/
+npm test             # everything (must pass before every commit)
+npm run test:anu     # Anu only: types, unit tests, window tests
 npm run lint         # ESLint only (0 warnings allowed)
-npm run test:smoke   # Playwright browser tests only
+npm run test:smoke   # the website's browser tests only
+npm run dev          # the website: http://localhost:3000
+npm run build        # the website → dist/
 ```
 
 ## Start and end of every session
@@ -48,7 +56,7 @@ The docs are part of the work: **a change is not done until its docs are updated
 | Research or facts found (with sources) | `docs/context/KNOWLEDGE_BASE.md` |
 | A lesson learned, or something that went wrong | `docs/context/OBSERVATIONS.md` |
 | A trial whose result matters (simulator accuracy, AI model) | `docs/tracking/EXPERIMENTS.md` |
-| A phase finishes | Everything above, plus the ROADMAP status and a CHANGELOG version heading ([REVIEW_CHECKLIST.md](docs/rules/REVIEW_CHECKLIST.md), "Phase PR") |
+| A phase finishes | Everything above, plus the ANU_PLAN status and a CHANGELOG version heading ([REVIEW_CHECKLIST.md](docs/rules/REVIEW_CHECKLIST.md), "Phase PR") |
 
 A test fails on any broken link in the docs, so check links when moving or renaming a file.
 
@@ -60,7 +68,7 @@ A test fails on any broken link in the docs, so check links when moving or renam
 - Commit messages: `type: short description`, lowercase, under 72 characters, no `!`, and **no AI attribution or `Co-Authored-By` lines**.
 - Suggest several small commits (one per logical change), not one big one.
 - **Branch model** ([ADR 0008](docs/decisions/0008-phase-branches.md)):
-  - Each roadmap phase has a `phase/<n>-<name>` branch made from `main`.
+  - Each step of the plan has a `phase/<n>-<name>` branch made from `main`.
   - Work happens on feature branches made from the **phase branch**, and their PRs target it.
   - A finished, verified phase goes to `main` in one PR and is tagged.
   - Never edit code on `main` or on a `phase/*` branch.
@@ -75,7 +83,7 @@ A test fails on any broken link in the docs, so check links when moving or renam
    - the test plan
    - a "done when" checklist
 
-   Edit no files until the owner says go. While the project is in the **discussion stage** (see PROJECT_CONTEXT), only docs are written.
+   Edit no files until the owner says go. The owner said go for building Anu on 2026-12-26, so work inside [ANU_PLAN.md](docs/planning/ANU_PLAN.md) needs no new go. A change to the plan, the contract, the file format, flashing or security does.
 3. Work on **only** this branch's row or bug. Note anything else in [BUGS.md](docs/tracking/BUGS.md), but don't fix it here.
 4. Fix the root cause, and keep the change as small as possible.
 5. **Verify, test and validate** ([TESTING_STRATEGY.md](docs/rules/TESTING_STRATEGY.md)):
@@ -94,7 +102,8 @@ A test fails on any broken link in the docs, so check links when moving or renam
 ## The rules in short (details in docs/rules/)
 
 - **Code** ([CODING_STANDARDS.md](docs/rules/CODING_STANDARDS.md)):
-  - follow ADR 0002 (screen markup) and ADR 0003 (ES modules, 4 `window` globals)
+  - Anu: a project changes only through the commands in `packages/document`; parts and boards are data; only `packages/sim` touches the engine; every value has a source
+  - website: follow ADR 0002 (screen markup) and ADR 0003 (ES modules, 4 `window` globals)
   - wire each button once
   - escape user text before `innerHTML`
   - design tokens only, never hard-coded colours
@@ -108,9 +117,9 @@ A test fails on any broken link in the docs, so check links when moving or renam
   - `--repeat-each=4` before merging test changes
 - **Security** ([SECURITY_RULES.md](docs/rules/SECURITY_RULES.md)):
   - no secrets in the repo or in browser code (the repo is public)
-  - Row Level Security on every table, with tests
-  - server-side checks for the admin and AI
-  - the no-card rule for free services
+  - the window stays sandboxed: it never gets real paths, Node or the network
+  - check everything that comes from a file or another process
+  - nothing that costs money or asks for a card
 - **Reviews** ([REVIEW_CHECKLIST.md](docs/rules/REVIEW_CHECKLIST.md)): the feature PR, phase PR and deploy checklists.
 
 ## Where things are
@@ -118,7 +127,8 @@ A test fails on any broken link in the docs, so check links when moving or renam
 | Need | File |
 |---|---|
 | Where we are now | [docs/context/PROJECT_CONTEXT.md](docs/context/PROJECT_CONTEXT.md) |
-| The plan and why | [docs/planning/ROADMAP.md](docs/planning/ROADMAP.md) |
+| The plan and why | [docs/planning/ANU_PLAN.md](docs/planning/ANU_PLAN.md) |
+| The shared contract | [packages/contract/src/](packages/contract/src/) |
 | Folder map and module rules | [docs/planning/ARCHITECTURE.md](docs/planning/ARCHITECTURE.md) |
 | Decisions | [docs/decisions/](docs/decisions/) (index in [docs/README.md](docs/README.md)) |
 | Branch and phase status | [docs/tracking/PROGRESS.md](docs/tracking/PROGRESS.md) |
