@@ -24,6 +24,17 @@ test('top-bar icon buttons are transparent with a thin border', async ({ page, e
   expectNoErrors(errors);
 });
 
+test('a style is read only after its fade has ended', async ({ page, errors }) => {
+  // Fades run ten times slower here, so a read straight after the start would land in the middle of one.
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Animation.enable');
+  await browser.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
+  await openApp(page);
+  const s = await styleOf(page, '#theme-toggle', ['backgroundColor']);
+  expect(s.backgroundColor).toBe(TRANSPARENT);
+  expectNoErrors(errors);
+});
+
 test('glass panels look like cards', async ({ page, errors }) => {
   await openApp(page);
   await goToView(page, 'settings');

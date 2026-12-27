@@ -49,9 +49,12 @@ export function knownBug(...codes) {
 
 /* ── Helpers ──────────────────────────────────────────────────── */
 
-// Read a few computed style properties of the first element matching `selector`.
+// Read a few computed style properties of the first element matching `selector`,
+// after its own fades have ended: in the middle of a fade a style is neither the old value nor the new one.
 export function styleOf(page, selector, props) {
-  return page.locator(selector).first().evaluate((el, names) => {
+  return page.locator(selector).first().evaluate(async (el, names) => {
+    const fades = el.getAnimations().filter((a) => a instanceof CSSTransition);
+    await Promise.all(fades.map((a) => a.finished.catch(() => {})));
     const s = getComputedStyle(el);
     return Object.fromEntries(names.map((n) => [n, s[n]]));
   }, props);
