@@ -4,13 +4,13 @@ import type { BuildIssue, Part, PartDef, Source, Warning } from '@anu/contract';
 import { Meter, METER_VALUES, pinOffsets, propOf } from '@anu/contract';
 import { answer, cannot, fact, value, type Asked } from './asked.ts';
 import { boardNaming, boardsWithPin } from './boards.ts';
-import { indexOf, nameToAsk, subjectOf } from './parts.ts';
+import { indexOf, nameToAsk, single, subjectOf } from './parts.ts';
 import { article, listWords, show, wordsIn, type Token } from './text.ts';
 import type { Action, Answer, Known, Value } from './types.ts';
 
 const CIRCUIT: Source = { for: 'the parts, their values and how they are joined', title: 'The circuit that is open now' };
 const liveSource = (known: Known): Source => ({ for: `what is measured, at ${show(known.live?.time ?? 0, 's')} of simulated time`, title: "Anu's simulator, for the circuit that is open now" });
-const POWER: Source = { for: 'whether the power is on', title: 'The Circuit screen, as it is now' };
+const POWER: Source = { for: 'whether the power is on', title: 'The Design screen, as it is now' };
 const CHECKS: Source = { for: 'what is wrong and what to do', title: "The checks of Anu's simulator, for the circuit that is open now" };
 const COMPILER: Source = { for: 'the messages', title: 'The compiler, from your last build' };
 const HINTS: Source = { for: 'the same in simple words', title: "Anu's explanations of common compiler messages" };
@@ -66,7 +66,7 @@ function propText(def: PartDef, part: Part): { readonly text: string; readonly v
   return { text: values.map((v) => `${v.name.toLowerCase()} ${v.text}`).join(', '), values };
 }
 
-/** What the simulator has for one part, as the details panel shows it. */
+/** What the simulator has for one part, as its card shows it. */
 function measured(known: Known, part: Part, def: PartDef): { volts: number; amps: number; watts: number } | null {
   const { netlist, live } = known;
   const at = netlist?.parts.findIndex((p) => p.id === part.id) ?? -1;
@@ -83,7 +83,7 @@ function measured(known: Known, part: Part, def: PartDef): { volts: number; amps
 }
 
 /**
- * A measured value, written as the details panel of the Circuit screen writes it: three digits, and what is too small
+ * A measured value, written as the part's card on the Design screen writes it: three digits, and what is too small
  * to matter is 0. So the two never seem to disagree.
  */
 function seen(id: string, name: string, number: number, unit: string): Value {
@@ -134,7 +134,7 @@ export function circuitAnswer(asked: Asked): Answer | null {
   if (now && asked.has('power') && !asked.rest(['power', 'circuit', 'works']).length) {
     return answer('circuit', {
       title: 'The power',
-      text: known.live ? `The power is on: the circuit runs, at ${show(known.live.time, 's')} of simulated time now.` : 'The power is off, so nothing in the circuit works now. Switch it on, on the Circuit screen.',
+      text: known.live ? `The power is on: the circuit runs, at ${show(known.live.time, 's')} of simulated time now.` : 'The power is off, so nothing in the circuit works now. Press Run on the Design screen to switch it on.',
       sources: [POWER],
       actions: [toCircuit],
       related: ['How do I switch the power on?'],
@@ -150,7 +150,7 @@ export function circuitAnswer(asked: Asked): Answer | null {
   if (asked.said('howmany', 'kitne') && !made && !asked.said('can', 'could', 'must', 'may', 'might', 'will', 'would') && kinds.length && !labels.length && !wants.length && !asked.rest(['circuit', 'part', 'all', 'board'], about).length) {
     const types = new Set(kinds.map((d) => d.type));
     const those = all.filter((p) => types.has(p.type));
-    const name = !subject ? 'board' : kinds.length === 1 ? nameToAsk(kinds[0]!) : subject.tokens.map((t) => (t.text.length > 3 && t.text.endsWith('s') ? t.text.slice(0, -1) : t.text)).join(' ');
+    const name = !subject ? 'board' : kinds.length === 1 ? nameToAsk(kinds[0]!) : subject.tokens.map((t) => single(t.text)).join(' ');
     if (!all.length) return cannot('circuit', { title, text: `The circuit is empty, so it has ${counted(0, name)}. Put parts on it first, or open an example.`, actions: [toCircuit] });
     return answer('circuit', {
       title,
@@ -198,7 +198,7 @@ export function circuitAnswer(asked: Asked): Answer | null {
       related: [...boards.slice(0, 2).map((b) => `Pin ${name} of the ${b.name}`), all.length ? `What is ${all[0]!.label}?` : 'How do I add a resistor?'],
     });
   }
-  if (found.length > 1) return cannot('circuit', { title, text: `${found.length} parts are called ${name}. Give one of them another name in the details panel, then ask again.`, actions: showParts(found) });
+  if (found.length > 1) return cannot('circuit', { title, text: `${found.length} parts are called ${name}. Click one and give it another name in its card, then ask again.`, actions: showParts(found) });
   const part = found[0]!;
   const def = defOf(known, part);
   if (!def) return cannot('circuit', { title: part.label, text: `${part.label} is a part that this version of Anu does not know.`, actions: showParts([part]) });
@@ -255,7 +255,7 @@ function measuredAnswer(known: Known, part: Part, wants: readonly string[]): Ans
   if (!now) return cannot('circuit', { title: part.label, text: `The simulator has no values for ${part.label} yet. Wait a moment and ask again.`, actions });
   if (def.pins.length !== 2 && wants.some((w) => w !== 'power')) {
     const why = def.pins.length === 1 ? 'only one pin, so nothing is measured through it or across it' : `${def.pins.length} pins, so “through” and “across” could mean more than one thing`;
-    return cannot('circuit', { title: part.label, text: `${part.label} has ${why}. Click it in the circuit: the details panel shows every pin.`, actions });
+    return cannot('circuit', { title: part.label, text: `${part.label} has ${why}. Click it in the circuit: its card shows every pin.`, actions });
   }
   const values = wants.map((w) => {
     const [id, label, unit] = WANTS[w]!;
@@ -300,7 +300,7 @@ function stateAnswer(known: Known, parts: readonly Part[]): Answer {
     const warning = known.live.warnings.find((w) => w.parts.includes(part.id));
     lines.push(amps.number === 0 ? `No current flows through ${part.label} now, so it is off.${warning ? ` ${warning.text}` : ''}` : `Current flows through ${part.label} now: ${amps.text}${Number.isFinite(now.volts) ? `, with ${show(now.volts, 'V', 3)} across it` : ''}.`);
   }
-  if (!lines.length) return cannot('circuit', { title, text: [...set, `I can tell this only for parts with two pins that the simulator has values for, and ${names} ${parts.length === 1 ? 'is' : 'are'} not. Click the part in the circuit: the details panel shows every pin.`].join(' '), actions });
+  if (!lines.length) return cannot('circuit', { title, text: [...set, `I can tell this only for parts with two pins that the simulator has values for, and ${names} ${parts.length === 1 ? 'is' : 'are'} not. Click the part in the circuit: its card shows every pin.`].join(' '), actions });
   return answer('circuit', {
     title,
     text: [...set, ...lines, ...(unknown.length ? [`I cannot tell this for ${listWords(unknown)}.`] : []), 'That is what the simulator measures now.'].join(' '),

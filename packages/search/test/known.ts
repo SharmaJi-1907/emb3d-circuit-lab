@@ -72,7 +72,10 @@ export const COMMANDS: readonly KnownCommand[] = [
   command('clip-1', 'Clip channel 1 on', ['1'], [], 'circuit'),
   command('clip-2', 'Clip channel 2 on', ['2'], [], 'circuit'),
   command('scope-auto', 'Oscilloscope: set up automatically', [], [], 'circuit'),
-  command('find-part', 'Search the parts list', ['/'], [], 'circuit'),
+  command('bench-turn', 'Turn on the breadboard', [], ['rotate', '3d'], 'circuit', 'Circuit'),
+  command('bench-fit', 'Breadboard: show everything', [], ['fit', 'zoom', '3d'], 'circuit', 'View'),
+  command('tour', 'Take the tour', [], ['guide', 'start', 'welcome', 'learn'], undefined, 'Help'),
+  command('find-part', 'Search the parts', ['/'], [], 'circuit'),
   command('build', 'Build', ['Ctrl+B'], ['compile', 'check', 'verify'], 'code'),
   command('run', 'Run on the virtual board', ['F5'], [], 'code'),
   command('stop', 'Stop the virtual board', ['Shift+F5'], ['power', 'off', 'halt'], 'code'),
@@ -90,7 +93,7 @@ export const EXAMPLES: readonly KnownExample[] = [
 
 const part = (id: string, type: string, label: string, props: Part['props'] = {}): Part => ({ id, type, label, props, x: 0, y: 0, turn: 0, mirror: false });
 const wire = (id: string, a: readonly [string, string], b: readonly [string, string]): Wire => ({ id, a: { part: a[0], pin: a[1] }, b: { part: b[0], pin: b[1] }, bends: [] });
-const circuitOf = (parts: readonly Part[], wires: readonly Wire[] = []): Circuit => ({ parts: new Map(parts.map((p) => [p.id, p])), wires: new Map(wires.map((w) => [w.id, w])), junctions: new Map(), probes: new Map() });
+const circuitOf = (parts: readonly Part[], wires: readonly Wire[] = []): Circuit => ({ parts: new Map(parts.map((p) => [p.id, p])), wires: new Map(wires.map((w) => [w.id, w])), junctions: new Map(), probes: new Map(), bench: new Map() });
 
 /** One row of the multimeter for each part: mean volts, RMS volts, mean amps, RMS amps, mean watts. */
 function meters(rows: readonly (readonly [volts: number, amps: number, watts: number])[]): Float32Array {

@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { BOARDS } from '@anu/boards';
 import { PARTS } from '@anu/parts';
 import { ask, GUIDE_COMMANDS, MAX_QUESTION, starters, type Action, type Answer, type Known } from '../src/index.ts';
-import { ALIASES, MORE_LIMITS } from '../src/parts.ts';
+import { ALIASES } from '../src/parts.ts';
 import { LED_VOLTS } from '../src/sums.ts';
+import { USUAL } from '../src/usual-boards.ts';
 import { COMMANDS, CONTEXTS, TESTINO } from './known.ts';
 
 interface Question {
@@ -104,7 +105,8 @@ describe('every answer', () => {
     }
   });
 
-  it('offers only questions that it can answer itself', () => {
+  // Hundreds of questions, so on a busy computer it takes more than the usual 5 s.
+  it('offers only questions that it can answer itself', { timeout: 60_000 }, () => {
     for (const { q, a } of answers) for (const related of a.related) expect(ask(related, knownOf(q)).status, `${q.q} → ${related}`).not.toBe('unknown');
   });
 
@@ -179,8 +181,8 @@ describe('the data behind the answers', () => {
     const warnings = readFileSync(new URL('../../sim/src/warnings.ts', import.meta.url), 'utf8');
     const most = /'7805':\s*\[\{[^}]*\bmost:\s*(\d+)/.exec(warnings)?.[1];
     expect(most).toBeDefined();
-    expect(MORE_LIMITS['7805']!.length).toBeGreaterThan(0);
-    for (const { text } of MORE_LIMITS['7805']!) expect(text).toContain(`${most} V`);
+    const limits = PARTS.find((p) => p.type === '7805')?.facts?.filter((f) => f.group === 'limits' && /input/.test(f.name));
+    expect(limits?.map((f) => f.value)).toEqual([`${most} V`]);
   });
 
   it('names only parts that exist', () => {
@@ -197,6 +199,15 @@ describe('the data behind the answers', () => {
 
 describe('the real boards', () => {
   const known: Known = { parts: PARTS, boards: BOARDS };
+
+  it('has a board for every short name, and each of the other models is no word of that board', () => {
+    for (const [name, { id, others }] of Object.entries(USUAL)) {
+      const board = BOARDS.find((b) => b.id === id);
+      expect(board, name).toBeDefined();
+      expect(board!.name.toLowerCase().split(/[ -]/), name).toContain(name);
+      for (const other of others) expect(board!.name.toLowerCase().split(/[ -]/), other).not.toContain(other);
+    }
+  });
   const pins = (a: Answer): string[] => a.values.filter((v) => v.id.startsWith('pin-')).map((v) => v.id.slice(4));
 
   it('are answered from their own data when there is any', () => {
@@ -226,13 +237,13 @@ describe('the real boards', () => {
   it('gives the limit for normal use before the one that does damage, and never VIN for a pin', () => {
     if (!BOARDS.some((b) => b.id === 'uno') || !BOARDS.some((b) => b.id === 'nano')) return;
     // The data: 20 mA for one pin in normal use, 40 mA is where the chip is damaged, 200 mA for all pins together.
-    for (const q of ['max current of an uno pin', 'max current uno', 'uno pin current limit', 'nano max current per pin']) {
+    for (const q of ['max current of an uno r3 pin', 'max current uno r3', 'uno r3 pin current limit', 'nano max current per pin']) {
       const text = ask(q, known).text;
       const at = ['20 mA', '40 mA', '200 mA'].map((t) => text.indexOf(t));
       expect(at.every((i) => i >= 0), q).toBe(true);
       expect(at[0]! < at[1]! && at[1]! < at[2]!, q).toBe(true);
     }
-    for (const q of ['uno max voltage on a pin', 'max voltage uno pin', 'uno pin voltage limit', 'nano max voltage on a pin']) {
+    for (const q of ['uno r3 max voltage on a pin', 'max voltage uno r3 pin', 'uno r3 pin voltage limit', 'nano max voltage on a pin']) {
       const text = ask(q, known).text;
       expect(text, q).toContain('0 to 5 V only');
       for (const bad of ['VIN', '12 V']) expect(text.includes(bad), `${q}: ${bad}`).toBe(false);

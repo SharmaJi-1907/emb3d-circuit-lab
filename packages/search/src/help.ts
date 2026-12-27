@@ -11,6 +11,10 @@ import { isFiller } from './words.ts';
 const HELP: Source = { for: 'how Anu is used', title: "Anu's own help, and its list of commands and keys" };
 const ABOUT: Source = { for: 'how these answers are made', title: "Anu's design: exact answers from its own data, without a model (decision 0015)" };
 
+/** The names of the screens, by their ids in the window. */
+const SCREENS = { circuit: 'Design', boards: 'Library', code: 'Code', learn: 'Learn' } as const;
+type ScreenId = keyof typeof SCREENS;
+
 interface Guide {
   readonly id: string;
   readonly title: string;
@@ -20,7 +24,7 @@ interface Guide {
   readonly also: readonly string[];
   /** It may name a part: "how do I add a resistor". */
   readonly part?: true;
-  readonly screen: 'circuit' | 'code';
+  readonly screen: ScreenId;
   /** `{id|words}` is a command: shown with its key when the window has it, else as the words. */
   readonly steps: readonly string[];
 }
@@ -33,7 +37,7 @@ const GUIDES: readonly Guide[] = [
     also: ['draw', 'make', 'add', 'two', 'part', 'pin', 'circuit', 'new'],
     screen: 'circuit',
     steps: [
-      'On the Circuit screen, drag from one pin to another. That draws a wire.',
+      'On the Design screen, drag from one pin to another. That draws a wire.',
       'Or use {wire|Draw a wire}: click a pin, a wire or empty paper to start, then click a pin or a wire to join it. A click on empty paper makes a corner.',
       'Esc stops drawing.',
     ],
@@ -46,9 +50,9 @@ const GUIDES: readonly Guide[] = [
     part: true,
     screen: 'circuit',
     steps: [
-      'On the Circuit screen, click the part in the parts list on the left, then click on the page where it should go. You can also drag it from the list onto the page.',
+      'On the Design screen, click the part in the parts panel on the left, then click on the page where it should go. You can also drag it from the panel onto the page.',
       'While you hold it, {turn|Turn} turns it and {mirror|Mirror} mirrors it. Esc stops.',
-      '{find-part|Search the parts list} finds a part by its name.',
+      '{find-part|Search the parts} finds a part by its name.',
     ],
   },
   {
@@ -58,7 +62,7 @@ const GUIDES: readonly Guide[] = [
     also: ['value', 'resistance', 'voltage', 'capacitance', 'colour', 'color', 'part', 'circuit'],
     part: true,
     screen: 'circuit',
-    steps: ['Click the part on the Circuit screen. The details panel on the right shows its values.', 'Type the new value there, such as 4k7 or 100n, and press Enter.'],
+    steps: ['Click the part on the Design screen. Its card opens with its values, under “Values”.', 'Type the new value there, such as 4k7 or 100n, and press Enter.'],
   },
   {
     id: 'measure-voltage',
@@ -68,7 +72,7 @@ const GUIDES: readonly Guide[] = [
     screen: 'circuit',
     steps: [
       'Switch the power on: {power|Power on or off}.',
-      'Click a part. The details panel shows the voltage across it under “Measured now”. Click a wire to see its voltage against ground.',
+      'Click a part. Its card shows the voltage across it under “Measured now”. Click a wire to see its voltage against ground.',
       'For a meter that stays on the page, put a Voltmeter across the part: one pin on each side of it.',
     ],
   },
@@ -80,7 +84,7 @@ const GUIDES: readonly Guide[] = [
     screen: 'circuit',
     steps: [
       'Switch the power on: {power|Power on or off}.',
-      'Click a part or a wire. The details panel shows its current under “Measured now”.',
+      'Click a part or a wire. Its card shows the current under “Measured now”.',
       'For a meter that stays on the page, put an Ammeter in line with the part, never straight across a supply.',
     ],
   },
@@ -91,7 +95,7 @@ const GUIDES: readonly Guide[] = [
     also: ['see', 'open', 'signal', 'clip', 'channel', 'circuit'],
     screen: 'circuit',
     steps: [
-      'The oscilloscope is at the bottom of the Circuit screen.',
+      'Open the Oscilloscope tab under the drawing, on the Design screen.',
       'Use {clip-1|Clip channel 1 on}, then click a wire or a pin. Channel 2 works the same way: {clip-2|Clip channel 2 on}.',
       'Switch the power on, {power|Power on or off}, and the wave is drawn.',
       '{scope-auto|Oscilloscope: set up automatically} chooses the scales for you.',
@@ -104,7 +108,7 @@ const GUIDES: readonly Guide[] = [
     also: ['start', 'run', 'begin', 'circuit'],
     screen: 'circuit',
     steps: [
-      'On the Circuit screen, switch the power on: {power|Power on or off}.',
+      'On the Design screen, press Run at the top: {power|Power on or off}.',
       'Anu then shows the voltages and currents live, and warns about mistakes.',
       '{pause|Pause} holds the time still, and {reset|Back to time zero} starts again.',
     ],
@@ -146,8 +150,41 @@ const GUIDES: readonly Guide[] = [
     title: 'Open an example',
     asks: [['example'], ['sample']],
     also: ['open', 'start', 'load', 'circuit', 'see', 'all'],
+    screen: 'learn',
+    steps: ['On the Learn screen, every example has a card with a small picture of its circuit: press Open on one.', 'Or use {palette|Find a command or a part} and type “example”.', 'Each one opens on the Design screen, where you can change it.'],
+  },
+  {
+    id: 'breadboard',
+    title: 'See your circuit on a breadboard in 3D',
+    asks: [['breadboard'], ['3d'], ['bench']],
+    also: ['see', 'open', 'view', 'show', 'circuit', 'part', 'real', 'move', 'place', 'turn', 'board'],
     screen: 'circuit',
-    steps: ['An empty circuit shows the examples on its page: click one.', 'Or use {palette|Find a command or a part} and type “example”.'],
+    steps: [
+      'On the Design screen, choose “3D breadboard” above the drawing, or “Both” to see it beside the schematic. Anu puts the parts of your circuit into the holes and draws the wires.',
+      'Drag a part to move it to other holes. {bench-turn|Turn on the breadboard} turns the part you picked.',
+      'Drag beside the parts to look from another side, and turn the mouse wheel to come closer. {bench-fit|Breadboard: show everything} brings it all back into view.',
+      'New parts and wires are added in the schematic.',
+    ],
+  },
+  {
+    id: 'learn',
+    title: 'Learn to use Anu',
+    asks: [['learn'], ['tour'], ['lesson'], ['tutorial'], ['beginner']],
+    also: ['start', 'begin', 'take', 'open', 'see', 'circuit', 'electronics', 'use', 'first'],
+    screen: 'learn',
+    steps: [
+      'Open the Learn screen. “Your first circuit in 1 minute” takes you from three parts to a lit LED.',
+      '{tour|Take the tour} shows you round the window.',
+      'Below that are the examples. Each card says what you learn from it.',
+    ],
+  },
+  {
+    id: 'datasheet',
+    title: 'See the pins and the data sheet of a part or a board',
+    asks: [['datasheet'], ['pinout'], ['library', 'part'], ['data', 'sheet']],
+    also: ['see', 'open', 'find', 'part', 'board', 'pin', 'chip'],
+    screen: 'boards',
+    steps: ['On the Library screen, search for the part or the board and click it. You see its pins, its facts and its picture.', 'In a circuit, click the part: its card has the tabs “Pins” and “Datasheet”.'],
   },
   {
     id: 'shortcuts',
@@ -192,8 +229,8 @@ function fill(step: string, commands: readonly KnownCommand[]): string {
   }
 }
 
-const SCREENS: Readonly<Record<string, string>> = { circuit: 'Circuit', code: 'Code' };
-const goTo = (screen: string | undefined): Action[] => (screen === 'circuit' || screen === 'code' ? [{ do: 'go', screen, label: `Go to the ${SCREENS[screen]} screen` }] : []);
+const isScreen = (id: string | undefined): id is ScreenId => id !== undefined && Object.hasOwn(SCREENS, id);
+const goTo = (screen: string | undefined): Action[] => (isScreen(screen) ? [{ do: 'go', screen, label: `Go to the ${SCREENS[screen]} screen` }] : []);
 
 export function howAnswer(asked: Asked): Answer | null {
   const { known } = asked;
@@ -247,7 +284,7 @@ export function howAnswer(asked: Asked): Answer | null {
   if (found.length > 3) return null;
   const how = (c: KnownCommand): string => {
     const key = c.keys?.[0];
-    const place = c.screen && SCREENS[c.screen] ? ` on the ${SCREENS[c.screen]} screen` : '';
+    const place = isScreen(c.screen) ? ` on the ${SCREENS[c.screen]} screen` : '';
     return key ? `Press ${key}${place}, or click its button.` : `Use its button${place}, or find it by name with Ctrl+K.`;
   };
   return answer('how', {

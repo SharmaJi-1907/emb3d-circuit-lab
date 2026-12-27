@@ -42,7 +42,7 @@ export type Action =
   | { readonly do: 'show'; readonly parts: readonly PartId[]; readonly label: string }
   | { readonly do: 'place'; readonly type: string; readonly label: string }
   | { readonly do: 'example'; readonly id: string; readonly label: string }
-  | { readonly do: 'go'; readonly screen: 'circuit' | 'code'; readonly label: string };
+  | { readonly do: 'go'; readonly screen: 'circuit' | 'boards' | 'code' | 'learn'; readonly label: string };
 
 export interface Value {
   /** Fixed, for tests and for the model that explains answers later. */
