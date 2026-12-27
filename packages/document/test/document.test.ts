@@ -1,8 +1,9 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  applyChanges, applySketch, clipFromText, clipOf, clipToText, isSketchName, MAX_SKETCH_BYTES, MAX_SKETCH_FILE_BYTES, MAX_SKETCH_FILES, netsOf, plan, planFile,
+  applyChanges, applySketch, benchPlaceOf, clipFromText, clipOf, clipToText, isSketchName, MAX_SKETCH_BYTES, MAX_SKETCH_FILE_BYTES, MAX_SKETCH_FILES, netsOf, plan, planFile,
   Refused, sketchNameOf, sketchPath, utf8Bytes, wirePath, type Command, type Doc, type Target,
+  mainOf,
 } from '../src/index.ts';
 import { defOf } from '@anu/parts';
 import { addPart, addWire, makeDoc, pin, plain } from './helpers.ts';
@@ -165,6 +166,17 @@ describe('undo', () => {
     expect(doc.circuit.parts.get(r)!.props).toEqual({ ohms: 30 });
   });
 
+  it('puts a deleted part back in its old place among the parts, which is the order the breadboard goes by', () => {
+    const doc = makeDoc();
+    const ids = [addPart(doc, 'battery', 0, 0), addPart(doc, 'resistor', 6, 0), addPart(doc, 'led', 12, 0), addPart(doc, 'resistor', 18, 0)];
+    doc.run('Delete', { do: 'delete', ids: [ids[1]!, ids[2]!] });
+    doc.undo();
+    expect([...doc.circuit.parts.keys()]).toEqual(ids);
+    doc.redo();
+    doc.undo();
+    expect([...doc.circuit.parts.keys()]).toEqual(ids);
+  });
+
   it('does nothing at all when one of several commands is refused', () => {
     const doc = makeDoc();
     const before = doc.circuit;
@@ -230,8 +242,69 @@ const TAKEN: readonly unknown[] = ['sketch.ino.cpp', 'Sketch.INO.cpp', 'con.h', 
 /** Names nobody may give a code file: they lead out of the folder, hide, or cannot exist on every system. */
 const HOSTILE: readonly unknown[] = [
   '../x.ino', 'a/b.h', 'a\\b.h', '/x.ino', '.hidden.h', '.ino', 'x.INO', 'x.Cpp', 'x.ino ', ' x.ino', 'x .ino', 'x.ino\0', 'x\0.ino', 'x.ino\n', 'x..h', 'x.txt', 'x',
-  '', `${'a'.repeat(60)}.ino`, ...TAKEN, '__proto__', 'é.h', '-x.h', 42, null, undefined, ['x.ino'], { toString: () => 'x.ino' },
+  'x.s', 'x.PY', 'x.pyc', 'x.rlib', '', `${'a'.repeat(60)}.ino`, ...TAKEN, '__proto__', 'é.h', '-x.h', 42, null, undefined, ['x.ino'], { toString: () => 'x.ino' },
 ];
+
+describe('places on the breadboard', () => {
+  const hole = { board: 0, col: 12, row: 'f', turn: 1 } as const;
+
+  it('are set, changed and taken away in one undo step each, and never touch what is joined', () => {
+    const doc = makeDoc();
+    const [r, led] = [addPart(doc, 'resistor', 0, 0), addPart(doc, 'led', 8, 0)];
+    addWire(doc, pin(r, '2'), pin(led, 'a'));
+    const { parts, wires } = doc.circuit;
+    doc.run('Move on the breadboard', { do: 'place-on-bench', part: r, place: hole });
+    doc.run('Move on the breadboard', { do: 'place-on-bench', part: led, place: { x: -80.5, y: 40, turn: 0 } });
+    expect([...doc.circuit.bench]).toEqual([[r, hole], [led, { x: -80.5, y: 40, turn: 0 }]]);
+    expect([doc.circuit.parts, doc.circuit.wires]).toEqual([parts, wires]);
+    // The same place again is no step.
+    expect(doc.run('Move on the breadboard', { do: 'place-on-bench', part: r, place: { ...hole } })).toEqual([]);
+    doc.run('Tidy up the breadboard', { do: 'tidy-bench' });
+    expect(doc.circuit.bench.size).toBe(0);
+    doc.undo();
+    expect(doc.circuit.bench.size).toBe(2);
+    doc.run('Put back', { do: 'place-on-bench', part: r, place: null });
+    expect([...doc.circuit.bench.keys()]).toEqual([led]);
+    doc.undo();
+    doc.undo();
+    expect([...doc.circuit.bench]).toEqual([[r, hole]]);
+  });
+
+  it('go with their part when it is deleted, and come back with it', () => {
+    const doc = makeDoc();
+    const r = addPart(doc, 'resistor', 0, 0);
+    doc.run('Move on the breadboard', { do: 'place-on-bench', part: r, place: hole });
+    doc.run('Delete', { do: 'delete', ids: [r] });
+    expect(doc.circuit.bench.size).toBe(0);
+    doc.undo();
+    expect(doc.circuit.bench.get(r)).toEqual(hole);
+  });
+
+  it('are not copied: a pasted part is put where Anu finds room', () => {
+    const doc = makeDoc();
+    const r = addPart(doc, 'resistor', 0, 0);
+    doc.run('Move on the breadboard', { do: 'place-on-bench', part: r, place: hole });
+    doc.run('Paste', { do: 'paste', clip: clipFromText(clipToText(clipOf(doc.circuit, new Set([r]))), defOf)!, by: { x: 2, y: 2 } });
+    expect([doc.circuit.parts.size, [...doc.circuit.bench.keys()]]).toEqual([2, [r]]);
+  });
+
+  it.each([
+    ['a column that is not there', { board: 0, col: 64, row: 'a', turn: 0 }],
+    ['a row that is not there', { board: 0, col: 1, row: 'k', turn: 0 }],
+    ['half a hole', { board: 0, col: 1.5, row: 'a', turn: 0 }],
+    ['a breadboard too many', { board: 8, col: 1, row: 'a', turn: 0 }],
+    ['a turn that is none', { board: 0, col: 1, row: 'a', turn: 4 }],
+    ['off the table', { x: 1e9, y: 0, turn: 0 }],
+    ['not a number', { x: NaN, y: 0, turn: 0 }],
+    ['half a place', { board: 0, turn: 0 }],
+  ])('refuse %s, and a part that is not there', (_name, place) => {
+    const doc = makeDoc();
+    const r = addPart(doc, 'resistor', 0, 0);
+    expect(() => doc.run('Move', { do: 'place-on-bench', part: r, place: place as never })).toThrow(Refused);
+    expect(() => doc.run('Move', { do: 'place-on-bench', part: 'nobody', place: hole })).toThrow(Refused);
+    expect(doc.circuit.bench.size).toBe(0);
+  });
+});
 
 describe('code file names', () => {
   it.each(['sketch.ino', 'pins.h', 'a.c', 'My_File-2.cpp', 'lib.v2.h', '_x.h', '9.ino', 'console.h', 'com10.h', `${'a'.repeat(59)}.ino`])('takes %s', (name) => {
@@ -272,16 +345,34 @@ describe('code', () => {
     expect(doc.undoName).toBe(undo);
   };
 
-  it('begins with sketch.ino, and keeps the files sorted by name', () => {
+  it('begins with a main file, and keeps the files sorted by name', () => {
     const doc = makeDoc();
     expect(doc.sketch.size).toBe(0);
-    refused(doc, { do: 'add-file', name: 'pins.h' }, 'first code file has to be sketch.ino');
+    refused(doc, { do: 'add-file', name: 'pins.h' }, 'first code file has to be the main file: sketch.ino, main.c');
     doc.run('New file', { do: 'add-file', name: 'sketch.ino' });
     expect(doc.sketch.get('sketch.ino')).toBe('');
     doc.run('New file', { do: 'add-file', name: 'pins.h', text: '#define LED 13\n' });
     doc.run('New file', { do: 'add-file', name: 'Motor.cpp' });
     expect(names(doc)).toEqual(['Motor.cpp', 'pins.h', 'sketch.ino']);
     expect(doc.sketch.get('pins.h')).toBe('#define LED 13\n');
+  });
+
+  it.each(['main.c', 'main.cpp', 'main.S', 'main.py', 'main.rs'])('may begin with %s, which then stays the main file', (main) => {
+    const doc = makeDoc();
+    doc.run('New file', { do: 'add-file', name: main });
+    doc.run('New file', { do: 'add-file', name: 'helper.h' });
+    expect(mainOf(doc.sketch.keys())).toBe(main);
+    refused(doc, { do: 'rename-file', name: main, to: 'other.h' }, `${main} is the main file and keeps its name`);
+    refused(doc, { do: 'delete-file', name: main }, `${main} is the main file. Delete the other files first`);
+    // Another main file would quietly change what the whole program is.
+    refused(doc, { do: 'add-file', name: 'sketch.ino' }, `This program begins with ${main}`);
+    refused(doc, { do: 'rename-file', name: 'helper.h', to: 'sketch.ino' }, `This program begins with ${main}`);
+  });
+
+  it('keeps sketch.ino as the main file when a main.cpp stands beside it', () => {
+    const doc = withCode();
+    doc.run('New file', { do: 'add-file', name: 'main.cpp' });
+    expect(mainOf(doc.sketch.keys())).toBe('sketch.ino');
   });
 
   it.each(HOSTILE.map((name) => [name]))('refuses to call a file %j', (name) => {
@@ -450,6 +541,7 @@ const step = fc.oneof(
   { weight: 6, arbitrary: fc.record({ k: fc.constant('wire'), a: pick, b: pick, c: pick, p: point }) },
   { weight: 3, arbitrary: fc.record({ k: fc.constantFrom('delete', 'move', 'turn', 'mirror', 'paste'), a: pick, b: pick, p: point }) },
   { weight: 2, arbitrary: fc.record({ k: fc.constantFrom('probe', 'prop', 'bends'), a: pick, b: pick, p: point }) },
+  { weight: 3, arbitrary: fc.record({ k: fc.constantFrom('place', 'tidy'), a: pick, b: pick, p: point, t: fc.constantFrom(0, 1, 2, 3) }) },
   { weight: 4, arbitrary: fc.record({ k: fc.constantFrom('add-file', 'set-file', 'rename-file', 'delete-file'), a: pick, b: pick }) },
   { weight: 1, arbitrary: fc.record({ k: fc.constantFrom('undo', 'redo') }) },
 ) as fc.Arbitrary<{ k: string; a?: number; b?: number; c?: number; p?: { x: number; y: number }; t?: 0 | 1 | 2 | 3 }>;
@@ -480,6 +572,9 @@ function attempt(doc: ReturnType<typeof makeDoc>, s: { k: string; a?: number; b?
     probe: () => ({ do: 'set-probe', channel: a % 2 ? 1 : 2, at: b % 5 ? (target(b * 4 + 2) as { part: string; pin: string }) : null }),
     prop: () => ({ do: 'set-prop', part: ids[0] ?? '', key: 'ohms', value: b + 1 }),
     bends: () => ({ do: 'set-bends', wire: ids[0] ?? '', bends: [p] }),
+    // On something that may not be a part, in holes, beside the breadboard, off it, or back to automatic.
+    place: () => ({ do: 'place-on-bench', part: ids[0] ?? '', place: [{ board: 0, col: b % 70, row: 'abcdefghijk'[a % 11]!, turn: s.t ?? 0 }, { x: p.x * 9.5, y: p.y * 300, turn: s.t ?? 0 }, null][c % 3 === 2 ? 2 : a % 2]! }),
+    tidy: () => ({ do: 'tidy-bench' }),
     'add-file': () => ({ do: 'add-file', name: fileNames[a % fileNames.length]!, ...(b % 2 ? { text: `text ${b}` } : {}) }),
     'set-file': () => ({ do: 'set-file', name: file(a), text: b % 4 ? `text ${b % 7}` : '' }),
     'rename-file': () => ({ do: 'rename-file', name: file(a), to: fileNames[b % fileNames.length]! }),
@@ -498,7 +593,8 @@ function attempt(doc: ReturnType<typeof makeDoc>, s: { k: string; a?: number; b?
 
 /** What must be true of every circuit, whatever was done to it. */
 function sound(doc: ReturnType<typeof makeDoc>): void {
-  const { parts, wires, junctions, probes } = doc.circuit;
+  const { parts, wires, junctions, probes, bench } = doc.circuit;
+  for (const [id, place] of bench) expect([parts.has(id), benchPlaceOf(place)]).toEqual([true, place]);
   const all = [...parts.keys(), ...wires.keys(), ...junctions.keys(), ...probes.keys()];
   expect(new Set(all).size).toBe(all.length);
   expect(new Set([...parts.values()].map((p) => p.label)).size).toBe(parts.size);
@@ -521,8 +617,8 @@ function sound(doc: ReturnType<typeof makeDoc>): void {
 }
 
 describe('whatever the user does', () => {
-  it('the circuit stays sound, and undoing everything then redoing it gives the same circuits', () => {
-    fc.assert(
+  it('the circuit stays sound, and undoing everything then redoing it gives the same circuits', async () => {
+    await fc.assert(
       fc.property(fc.array(step, { maxLength: 60 }), (steps) => {
         const doc = makeDoc();
         for (const s of steps) {
@@ -532,7 +628,7 @@ describe('whatever the user does', () => {
         const [end, code] = [plain(doc), [...doc.sketch]];
         let undone = 0;
         while (doc.undo()) undone++;
-        expect(plain(doc)).toEqual({ parts: [], wires: [], junctions: [], probes: [] });
+        expect(plain(doc)).toEqual({ parts: [], wires: [], junctions: [], probes: [], bench: [] });
         expect(doc.sketch.size).toBe(0);
         for (let i = 0; i < undone; i++) doc.redo();
         expect(plain(doc)).toEqual(end);

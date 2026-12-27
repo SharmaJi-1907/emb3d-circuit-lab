@@ -4,7 +4,7 @@ import { applyChanges, applySketch, isFileCommand, plan, planFile, type Change, 
 import type { DefOf } from './geometry.ts';
 import { makeId, type MakeId } from './ids.ts';
 
-export const emptyCircuit = (): Circuit => ({ parts: new Map(), wires: new Map(), junctions: new Map(), probes: new Map() });
+export const emptyCircuit = (): Circuit => ({ parts: new Map(), wires: new Map(), junctions: new Map(), probes: new Map(), bench: new Map() });
 
 export const newProject = (name = 'Untitled', id = makeId()): Project => ({ id, name, circuit: emptyCircuit(), sketch: new Map() });
 
@@ -13,6 +13,8 @@ interface Step {
   readonly changes: readonly Change[];
   /** Commands with the same key, one after another, are one undo step: a slider being dragged. */
   readonly merge: string | undefined;
+  /** The IDs of the parts in their order before a step that took some away: undo puts them back where they were, not at the end. The breadboard places parts in this order. */
+  readonly order?: readonly string[];
 }
 
 const MAX_UNDO = 1000;
@@ -71,13 +73,14 @@ export class Doc {
     const changes = settled(total);
     if (!changes.length) return changes;
     const last = this.past.at(-1);
+    const order = changes.some((c) => c.table === 'parts' && !c.after) ? [...this.state.circuit.parts.keys()] : undefined;
     if (merge !== undefined && last?.merge === merge && !this.future.length && last !== this.savedAt) {
       const both = new Map<string, Change>();
       gather(both, last.changes);
       gather(both, changes);
-      this.past[this.past.length - 1] = { name, changes: settled(both), merge };
+      this.past[this.past.length - 1] = { name, changes: settled(both), merge, order: last.order ?? order };
     } else {
-      this.past.push({ name, changes, merge });
+      this.past.push({ name, changes, merge, order });
     }
     if (this.future.length) {
       if (this.savedReachable && this.savedAt && this.future.includes(this.savedAt)) this.savedReachable = false;
@@ -97,7 +100,8 @@ export class Doc {
     if (!step) return false;
     this.future.push(step);
     const back = step.changes.map((c) => ({ ...c, before: c.after, after: c.before }) as Change);
-    this.become(applyChanges(this.circuit, back), applySketch(this.sketch, back), back);
+    const circuit = applyChanges(this.circuit, back);
+    this.become(step.order ? { ...circuit, parts: inOrder(circuit.parts, step.order) } : circuit, applySketch(this.sketch, back), back);
     return true;
   }
 
@@ -144,6 +148,12 @@ export class Doc {
   private tell(changes: readonly Change[]): void {
     for (const listener of [...this.listeners]) listener(changes);
   }
+}
+
+/** The same items, those named in `order` first and in that order. */
+function inOrder<T>(items: ReadonlyMap<string, T>, order: readonly string[]): Map<string, T> {
+  const rank = new Map(order.map((id, i) => [id, i]));
+  return new Map([...items].sort(([a], [b]) => (rank.get(a) ?? order.length) - (rank.get(b) ?? order.length)));
 }
 
 /** Adds changes to a set where each item appears once: its first `before` and its last `after`. */

@@ -1,22 +1,26 @@
 // A project as text files. The promise: a project saved by any released version opens in every later one.
 //
 //   anu.json      what this folder is, and the project's name
-//   circuit.json  parts, wires, junctions and probes
-//   sketch/       the code, as the ordinary files it is: sketch.ino and others
+//   circuit.json  parts, wires, junctions and probes, and where the user put parts on the breadboard
+//   sketch/       the code, as the ordinary files it is: sketch.ino or another main file, and what belongs to it
 //
 // One item on each line, sorted by ID, so changing one part changes one line.
 // Anything we do not know is kept and written back: a newer Anu may have put it there.
-import type { Circuit, End, Junction, Part, Point, Probe, Project, ProjectFiles, Sketch, Wire } from '@anu/contract';
+import type { BenchPlace, Circuit, End, Junction, Part, Point, Probe, Project, ProjectFiles, Sketch, Wire } from '@anu/contract';
 import { accepts, isPinEnd } from '@anu/contract';
+import { benchPlaceOf } from './bench.ts';
 import { MAX_ITEMS, MAX_LABEL, PAPER, type Clip } from './edits.ts';
 import type { DefOf } from './geometry.ts';
 import { isId, makeId } from './ids.ts';
-import { byName, MAIN_SKETCH, SKETCH_FOLDER, sketchNameOf, sketchPath, sketchSizeProblem, utf8Bytes } from './sketch.ts';
+import { byName, mainOf, MAIN_SKETCH, needsVersion2, SKETCH_FOLDER, sketchNameOf, sketchPath, sketchSizeProblem, utf8Bytes } from './sketch.ts';
 
 export const FORMAT = 'anu-project';
-export const FORMAT_VERSION = 1;
-/** The oldest version of the format that can still read what we write without losing anything that matters. */
-export const MIN_READER_VERSION = 1;
+export const FORMAT_VERSION = 2;
+/**
+ * The version a project is written as. Most are still version 1, which every Anu reads. One with code that version 1
+ * did not know is version 2, so that an older Anu shows it without saving over it.
+ */
+const versionFor = (sketch: Sketch): number => (needsVersion2(sketch.keys()) ? 2 : 1);
 export const PROJECT_FILE = 'anu.json';
 export const CIRCUIT_FILE = 'circuit.json';
 
@@ -24,9 +28,9 @@ type Json = Record<string, unknown>;
 
 /**
  * Steps from one version to the next: `migrations[0]` turns version 1 into 2. Never remove one.
- * There is only version 1 so far.
+ * Version 2 only allows more kinds of code files, so nothing has to be changed.
  */
-const migrations: readonly ((files: Record<string, Json>) => Record<string, Json>)[] = [];
+const migrations: readonly ((files: Record<string, Json>) => Record<string, Json>)[] = [(files) => files];
 
 /** What was in the files that this version does not know. Give it back to `filesOf`. */
 export interface Unknown {
@@ -79,7 +83,7 @@ export function openFiles(files: ProjectFiles, defOf: DefOf): Opened {
   const { circuit } = readItems(body, defOf, problems);
   const sketch = readSketch(files, problems);
   const { format: _f, formatVersion: v1, minReaderVersion: m1, id, name, ...restHead } = head;
-  const { formatVersion: v2, minReaderVersion: m2, parts: _p, wires: _w, junctions: _j, probes: _q, ...restBody } = body;
+  const { formatVersion: v2, minReaderVersion: m2, parts: _p, wires: _w, junctions: _j, probes: _q, bench: _b, ...restBody } = body;
   // A newer file keeps its own version numbers when it is written back, since what makes it newer is kept too.
   const versions = (v: unknown, m: unknown): Json => ((v as number) > FORMAT_VERSION ? { formatVersion: v, minReaderVersion: m } : {});
   return {
@@ -109,11 +113,11 @@ function readSketch(files: ProjectFiles, problems: string[]): Sketch {
   }
   const problem = sketchSizeProblem(found.map(([name, text]) => [name, utf8Bytes(text)]));
   if (problem) throw new BadProject(problem);
-  if (found.length && !found.some(([name]) => name === MAIN_SKETCH)) problems.push(`The code has no ${MAIN_SKETCH}, which is the main file. Add it before you build.`);
+  if (found.length && !mainOf(found.map(([name]) => name))) problems.push(`The code has no main file, such as ${MAIN_SKETCH}. Add one before you build.`);
   return new Map(found.sort(byName));
 }
 
-/** Reads the four lists, leaving out what cannot be right and saying so. */
+/** Reads the lists, leaving out what cannot be right and saying so. */
 function readItems(body: Json, defOf: DefOf, problems: string[]): { circuit: Circuit } {
   const parts = new Map<string, Part>();
   const wires = new Map<string, Wire>();
@@ -137,7 +141,7 @@ function readItems(body: Json, defOf: DefOf, problems: string[]): { circuit: Cir
   /** The last number given out for each prefix, so that thousands of parts without a name do not all count from 1. */
   const numbers = new Map<string, number>();
   for (const item of list('parts')) {
-    const { id, type, x, y, turn, mirror, label, props } = item;
+    const { id, type, x, y, turn, mirror, label, props, made, ...rest } = item;
     if (typeof type !== 'string' || !type || !isPlace({ x, y })) {
       problems.push(`Part ${typeof label === 'string' ? label.slice(0, MAX_LABEL) : id} is damaged and was left out.`);
       continue;
@@ -160,7 +164,9 @@ function readItems(body: Json, defOf: DefOf, problems: string[]): { circuit: Cir
       else if (key !== '__proto__') values[key] = value;
     }
     parts.set(id, {
-      ...item,
+      ...rest,
+      // Without a usable number it is placed on the breadboard before the parts that have one.
+      ...(Number.isSafeInteger(made) && (made as number) >= 1 ? { made: made as number } : {}),
       id,
       type,
       x: x as number,
@@ -207,13 +213,34 @@ function readItems(body: Json, defOf: DefOf, problems: string[]): { circuit: Cir
     channels.add(item.channel);
     probes.set(item.id, { ...item, id: item.id, channel: item.channel, at });
   }
-  return { circuit: { parts, wires, junctions, probes } };
+  return { circuit: { parts, wires, junctions, probes, bench: readBench(body.bench, parts, problems) } };
+}
+
+/**
+ * Where the user put parts on the breadboard: `{ part, board, col, row, turn }` or, beside it, `{ part, x, y, turn }`.
+ * The list came after version 1 was released and is left out when it is empty, so an older Anu keeps it as it is.
+ */
+function readBench(list: unknown, parts: ReadonlyMap<string, Part>, problems: string[]): Map<string, BenchPlace> {
+  const bench = new Map<string, BenchPlace>();
+  if (list === undefined) return bench;
+  if (!Array.isArray(list)) {
+    problems.push('The list of places on the breadboard is damaged and was left out. The parts are put there again by Anu.');
+    return bench;
+  }
+  for (const item of list) {
+    const { part, ...rest } = isObject(item) ? item : {};
+    const place = typeof part === 'string' && !bench.has(part) ? benchPlaceOf(rest) : undefined;
+    // An older Anu deletes a part and keeps this list as it found it: a place without its part is not damage.
+    if (place && parts.has(part as string)) bench.set(part as string, place);
+    else if (!place) problems.push(`The place of ${parts.get(part as string)?.label ?? 'a part'} on the breadboard is damaged and was left out. Anu puts it there again.`);
+  }
+  return bench;
 }
 
 /** Known keys first and in this order, then the rest by name, so the same project always gives the same text. */
 const ORDER = [
   'format', 'formatVersion', 'minReaderVersion', 'id', 'name', 'type', 'label', 'channel', 'part', 'pin', 'junction',
-  'x', 'y', 'turn', 'mirror', 'a', 'b', 'at', 'bends', 'props', 'parts', 'wires', 'junctions', 'probes',
+  'board', 'col', 'row', 'x', 'y', 'turn', 'mirror', 'made', 'a', 'b', 'at', 'bends', 'props', 'parts', 'wires', 'junctions', 'probes', 'bench',
 ];
 const rank = (key: string): number => (ORDER.includes(key) ? ORDER.indexOf(key) : ORDER.length);
 
@@ -236,8 +263,10 @@ const byId = <T extends { id: string }>(items: ReadonlyMap<string, T>): T[] =>
   [...items.values()].sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
 
 export function filesOf(project: Project, unknown?: Unknown): Record<string, string> {
-  const versions = { formatVersion: FORMAT_VERSION, minReaderVersion: MIN_READER_VERSION };
+  const version = versionFor(project.sketch);
+  const versions = { formatVersion: version, minReaderVersion: version };
   const { parts, wires, junctions, probes } = project.circuit;
+  const bench = [...project.circuit.bench].map(([part, place]) => ({ part, ...place })).sort((p, q) => (p.part < q.part ? -1 : 1));
   return {
     [PROJECT_FILE]: write({ format: FORMAT, ...versions, ...unknown?.files[PROJECT_FILE], id: project.id, name: project.name }),
     [CIRCUIT_FILE]: write({
@@ -247,13 +276,14 @@ export function filesOf(project: Project, unknown?: Unknown): Record<string, str
       wires: byId(wires),
       junctions: byId(junctions),
       probes: byId(probes),
+      ...(bench.length ? { bench } : {}),
     }),
     ...Object.fromEntries([...project.sketch].sort(byName).map(([name, text]) => [sketchPath(name), text])),
   };
 }
 
 /** For the clipboard: text that other programs can carry and that is checked when it comes back. */
-export const clipToText = (clip: Clip): string => write({ format: 'anu-clip', formatVersion: FORMAT_VERSION, minReaderVersion: MIN_READER_VERSION, ...clip });
+export const clipToText = (clip: Clip): string => write({ format: 'anu-clip', formatVersion: 1, minReaderVersion: 1, ...clip });
 
 export function clipFromText(text: string, defOf: DefOf): Clip | null {
   let json: unknown;

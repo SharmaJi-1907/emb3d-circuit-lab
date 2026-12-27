@@ -1,18 +1,22 @@
 // The named commands. Each looks at the circuit or the code and answers with the changes to make; none changes anything itself.
 // Undo needs no code here: a change holds what was there before and after.
-import type { Circuit, End, Junction, Part, Point, Probe, PropValue, Sketch, Turn, Wire } from '@anu/contract';
+import type { BenchPlace, Circuit, End, Junction, Part, Point, Probe, PropValue, Sketch, Turn, Wire } from '@anu/contract';
 import { accepts, isPinEnd } from '@anu/contract';
+import { benchPlaceOf } from './bench.ts';
 import { elbow, wirePath, type DefOf } from './geometry.ts';
 import { isId, type MakeId } from './ids.ts';
-import { byName, isSketchName, isTakenName, MAIN_SKETCH, sketchSizeProblem, utf8Bytes } from './sketch.ts';
+import { byName, isSketchName, isTakenName, MAIN_FILES, mainOf, sketchSizeProblem, utf8Bytes } from './sketch.ts';
 
 export interface Tables {
   parts: Part;
   wires: Wire;
   junctions: Junction;
   probes: Probe;
+  /** Where the user put a part on the breadboard. Its `id` in a change is the part's. */
+  bench: BenchPlace;
 }
 export type Table = keyof Tables;
+/** The tables whose items have an ID of their own. */
 export const TABLES = ['parts', 'wires', 'junctions', 'probes'] as const satisfies readonly Table[];
 
 export type CircuitChange = {
@@ -47,9 +51,13 @@ export type CircuitCommand =
   | { readonly do: 'set-bends'; readonly wire: string; readonly bends: readonly Point[] }
   | { readonly do: 'delete'; readonly ids: readonly string[] }
   | { readonly do: 'paste'; readonly clip: Clip; readonly by: Point }
-  | { readonly do: 'set-probe'; readonly channel: 1 | 2; readonly at: End | null };
+  | { readonly do: 'set-probe'; readonly channel: 1 | 2; readonly at: End | null }
+  /** Puts a part where the user wants it on the breadboard. `null`: back to where Anu would put it. It never changes what is joined to what. */
+  | { readonly do: 'place-on-bench'; readonly part: string; readonly place: BenchPlace | null }
+  /** Every part back to where Anu would put it. */
+  | { readonly do: 'tidy-bench' };
 
-/** The code. `sketch.ino` comes first and goes last, and keeps its name. */
+/** The code. The main file (see `MAIN_FILES`) comes first and goes last, and keeps its name. */
 export type FileCommand =
   | { readonly do: 'add-file'; readonly name: string; readonly text?: string }
   | { readonly do: 'set-file'; readonly name: string; readonly text: string }
@@ -227,6 +235,7 @@ function remove(d: Draft, ids: readonly string[]): void {
   }
   for (const p of d.all('probes')) if (gone.has(p.id) || lost(p.at)) d.put('probes', p.id, undefined);
   for (const id of gone) {
+    if (d.get('bench', id)) d.put('bench', id, undefined);
     if (d.get('parts', id)) d.put('parts', id, undefined);
     if (d.get('junctions', id)) d.put('junctions', id, undefined);
   }
@@ -254,6 +263,9 @@ function namer(d: Draft): (prefix: string, wanted?: string) => string {
     return label;
   };
 }
+
+/** The highest number a part has in the order they were added. */
+const lastMade = (d: Draft): number => d.all('parts').reduce((most, p) => Math.max(most, p.made ?? 0), 0);
 
 function checkProps(d: Draft, type: string, props: Part['props']): Part['props'] {
   const def = d.defOf(type);
@@ -317,7 +329,7 @@ export function plan(circuit: Circuit, command: Command, defOf: DefOf, makeId: M
       const { x, y } = onPaper(command.at);
       const id = d.id(command.id);
       const props = checkProps(d, command.type, command.props ?? {});
-      d.put('parts', id, { id, type: def.type, x, y, turn: command.turn ?? 0, mirror: false, label: namer(d)(def.prefix), props });
+      d.put('parts', id, { id, type: def.type, x, y, turn: command.turn ?? 0, mirror: false, label: namer(d)(def.prefix), props, made: lastMade(d) + 1 });
       break;
     }
     case 'move': {
@@ -383,6 +395,7 @@ export function plan(circuit: Circuit, command: Command, defOf: DefOf, makeId: M
         return id;
       };
       const name = namer(d);
+      let made = lastMade(d);
       for (const part of command.clip.parts) {
         const def = defOf(part.type);
         if (!def) throw new Refused(`There is no part called "${part.type}".`);
@@ -390,7 +403,7 @@ export function plan(circuit: Circuit, command: Command, defOf: DefOf, makeId: M
         const label = name(def.prefix, part.label);
         // Values this version does not know come along untouched; the ones it knows must be right.
         checkProps(d, part.type, Object.fromEntries(Object.entries(part.props).filter(([key]) => def.props.some((p) => p.key === key))));
-        d.put('parts', id, { ...part, ...onPaper(add(part, command.by)), id, label });
+        d.put('parts', id, { ...part, ...onPaper(add(part, command.by)), id, label, made: ++made });
       }
       for (const j of command.clip.junctions) {
         const id = fresh(j.id);
@@ -417,6 +430,17 @@ export function plan(circuit: Circuit, command: Command, defOf: DefOf, makeId: M
       }
       break;
     }
+    case 'place-on-bench': {
+      if (!d.get('parts', command.part)) throw new Refused('That part is no longer there.');
+      const place = command.place === null ? undefined : benchPlaceOf(command.place);
+      if (command.place !== null && !place) throw new Refused('That is not a place on the breadboard.');
+      const old = d.get('bench', command.part);
+      if (JSON.stringify(old) !== JSON.stringify(place)) d.put('bench', command.part, place);
+      break;
+    }
+    case 'tidy-bench':
+      for (const id of circuit.bench.keys()) d.put('bench', id, undefined);
+      break;
   }
   const changes = d.done();
   const grown = changes.filter((c) => !c.before).length - changes.filter((c) => !c.after).length;
@@ -424,7 +448,7 @@ export function plan(circuit: Circuit, command: Command, defOf: DefOf, makeId: M
   return changes;
 }
 
-const NAME_RULE = 'A file name needs letters, digits, “_”, “-” or “.”, must end in .ino, .h, .c or .cpp, and can be 63 characters long at most.';
+const NAME_RULE = 'A file name needs letters, digits, “_”, “-” or “.”, must end in .ino, .h, .c, .cpp, .S, .py or .rs, and can be 63 characters long at most.';
 
 /** Works out what a command changes in the code. Throws `Refused` when it cannot be done. */
 export function planFile(sketch: Sketch, command: FileCommand): FileChange[] {
@@ -442,6 +466,7 @@ export function planFile(sketch: Sketch, command: FileCommand): FileChange[] {
     if (twin !== undefined) throw new Refused(`There is already a file called ${twin}.`);
     return name;
   };
+  const main = mainOf(sketch.keys());
   const text = (value: unknown): string => {
     if (typeof value !== 'string') throw new Refused('Code has to be text.');
     return value;
@@ -449,7 +474,8 @@ export function planFile(sketch: Sketch, command: FileCommand): FileChange[] {
   switch (command.do) {
     case 'add-file': {
       const name = free(command.name);
-      if (name !== MAIN_SKETCH && !sketch.has(MAIN_SKETCH)) throw new Refused(`The first code file has to be ${MAIN_SKETCH}.`);
+      if (!mainOf([...sketch.keys(), name])) throw new Refused(`The first code file has to be the main file: ${MAIN_FILES.join(', ')}.`);
+      if (main !== undefined && mainOf([...sketch.keys(), name]) !== main) throw new Refused(`This program begins with ${main}. ${name} would take its place, so choose another name.`);
       put(name, text(command.text ?? ''));
       break;
     }
@@ -459,15 +485,16 @@ export function planFile(sketch: Sketch, command: FileCommand): FileChange[] {
     case 'rename-file': {
       const old = textOf(command.name);
       if (command.to === command.name) break;
-      if (command.name === MAIN_SKETCH) throw new Refused(`${MAIN_SKETCH} is the main file and keeps its name.`);
+      if (command.name === main) throw new Refused(`${main} is the main file and keeps its name.`);
       const to = free(command.to, command.name);
+      if (main !== undefined && mainOf([...sketch.keys(), to]) !== main) throw new Refused(`This program begins with ${main}. ${to} would take its place, so choose another name.`);
       put(command.name, undefined);
       put(to, old);
       break;
     }
     case 'delete-file':
       textOf(command.name);
-      if (command.name === MAIN_SKETCH && sketch.size > 1) throw new Refused(`${MAIN_SKETCH} is the main file. Delete the other files first.`);
+      if (command.name === main && sketch.size > 1) throw new Refused(`${main} is the main file. Delete the other files first.`);
       put(command.name, undefined);
       break;
   }
