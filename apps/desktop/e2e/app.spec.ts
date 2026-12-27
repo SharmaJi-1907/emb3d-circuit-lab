@@ -1,7 +1,11 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron, expect as quickExpect, test, type ElectronApplication, type Page } from '@playwright/test';
+
+// On a busy computer Anu alone takes up to 25 seconds to start, and draws slowly without a graphics card.
+const expect = quickExpect.configure({ timeout: 20_000 });
+test.describe.configure({ timeout: 120_000 });
 
 const appFolder = join(import.meta.dirname, '..');
 let home: string;
@@ -38,6 +42,7 @@ const answerDialogs = (folder: string): Promise<void> =>
 
 const command = (id: string) => page.locator(`[data-command="${id}"]:visible`).first();
 const example = async (): Promise<void> => {
+  await page.locator('.screens').getByRole('button', { name: 'Learn', exact: true }).click();
   await page.locator('[data-example="led"]').click();
   await expect(page.getByRole('application')).toHaveAccessibleName(/^Circuit with \d+ parts/);
 };
@@ -58,19 +63,43 @@ test('the window is sandboxed and has nothing but our bridge', async () => {
 test('what was built has the licence of each package in it', async () => {
   const text = await readFile(join(appFolder, 'dist', 'licences.txt'), 'utf8');
   for (const name of ['three', '@codemirror/view', '@lezer/common', 'avr8js']) expect(text).toMatch(new RegExp(`^${name} [\\d.]+ \\(MIT\\)$`, 'm'));
+  expect(text).toMatch(/^esp-flasher-stub [\d.]+ \(Apache-2\.0 OR MIT\)$/m);
+  expect(text).toContain('Jean-loup Gailly and Mark Adler');
   expect(text.match(/Permission is hereby granted/g)!.length).toBeGreaterThan(8);
+});
+
+test('no name in the parts list is broken inside a word, though the scrollbar takes some room here', async () => {
+  await expect(page.locator('.part').first()).toBeVisible();
+  const broken = await page.locator('.part').evaluateAll((parts) =>
+    parts.flatMap((part) => {
+      const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      while (texts.nextNode()) {
+        // Words, not the number of a chip: STM32F411CEU6 fits on no line.
+        for (const word of (texts.currentNode.textContent ?? '').matchAll(/(?<![\p{L}\d])\p{L}+(?![\p{L}\d])/gu)) {
+          const range = document.createRange();
+          range.setStart(texts.currentNode, word.index);
+          range.setEnd(texts.currentNode, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) found.push(word[0]);
+        }
+      }
+      return found;
+    }),
+  );
+  expect(broken).toEqual([]);
 });
 
 test('the 3D boards are drawn, and a pin picked there is marked in the circuit', async () => {
   // The part of the window that draws in 3D is a file of its own, fetched when the screen opens.
-  await page.getByRole('button', { name: '3D Boards', exact: true }).click();
+  await page.locator('.screens').getByRole('button', { name: 'Library', exact: true }).click();
   const model = page.locator('.board-canvas');
   await expect(model).toHaveAttribute('data-drawn', /\d/, { timeout: 15_000 });
-  await page.locator('#board-choice').selectOption('esp32-devkit-v1');
+  await page.locator('.item[data-item="esp32-devkit-v1"]').click();
   await expect(model).toHaveAttribute('data-board', 'esp32-devkit-v1');
-  await page.locator('#board-choice').selectOption('uno');
+  await page.locator('.item[data-item="uno"]').click();
   await expect(model).toHaveAttribute('data-board', 'uno');
   await command('board-add').click();
+  await page.locator('.board-info').getByRole('tab', { name: 'Pins', exact: true }).click();
   await page.locator('.board-table tr[data-pin="d5"]').click();
   await expect(page.locator('.board-info')).toContainText('Now, on UNO1 in the circuit');
   await command('board-circuit').click();
@@ -256,24 +285,36 @@ test('somebody else’s project is still asked about after a project of the user
   expect(await app.evaluate(() => (globalThis as { asked?: string }).asked)).toBe('Do you trust the people who made “From a friend”?');
 });
 
+test('Run at the top starts a Python program without a build, and without a visit to the Code screen', async () => {
+  await page.locator('.screens').getByRole('button', { name: 'Learn', exact: true }).click();
+  await page.locator('[data-example="pico-blink"]').click();
+  await command('power').click();
+  await expect(page.getByRole('switch', { name: 'Power' })).toHaveAttribute('aria-checked', 'true');
+  await page.locator('.screens').getByRole('button', { name: 'Code', exact: true }).click();
+  await expect(page.locator('.results .running')).toContainText('Running on PICO1 in the circuit.', { timeout: 30_000 });
+  await expect(page.locator('.cm-content')).toContainText('led.toggle()');
+});
+
 /** A folder of arduino-cli with the arduino:avr pack in it, as in packages/build/test. */
 const packs = process.env.ANU_TEST_ARDUINO_DATA;
 
 test('code is built, runs on the board in the circuit, and is saved with the project', async () => {
   test.skip(!packs, 'set ANU_TEST_ARDUINO_DATA to a folder that holds the arduino:avr pack');
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   await mkdir(join(home, 'data', 'code'), { recursive: true });
   await symlink(packs!, join(home, 'data', 'code', 'data'));
 
-  await page.getByRole('tab', { name: 'With an Arduino' }).click();
+  await page.locator('.screens').getByRole('button', { name: 'Learn', exact: true }).click();
   await page.locator('[data-example="uno-knob"]').click();
+  // Run at the top builds the program and starts it. The Code screen was never opened.
+  await command('power').click();
+  await expect(page.getByRole('switch', { name: 'Power' })).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
   await page.locator('.screens').getByRole('button', { name: 'Code' }).click();
-  await page.keyboard.press('F5');
   await expect(page.locator('.results .running')).toContainText('Running on UNO1 in the circuit.', { timeout: 60_000 });
   // The knob stands at 30 %: about 307 of 1023.
   await expect(page.locator('.serial-out')).toContainText(/\b30\d\b/);
 
-  await page.locator('.screens').getByRole('button', { name: 'Circuit', exact: true }).click();
+  await page.locator('.screens').getByRole('button', { name: 'Design', exact: true }).click();
   const time = page.getByLabel('Simulated time');
   const seconds = async (): Promise<number> => Number.parseFloat((await time.textContent())!);
   /** How fast the circuit's time goes, over one second. */

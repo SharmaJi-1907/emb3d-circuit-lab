@@ -17,6 +17,7 @@ const TYPES: Readonly<Record<string, string>> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
 };
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -242,8 +243,19 @@ function connectCode(win: BrowserWindow, trust: Trust): { uploading(): boolean; 
         type: 'warning',
         message: `Do you trust the people who made “${folder}”?`,
         detail:
-          'This project was not made on this computer. Building its code runs the compiler and other tools here, and the code decides what they read.\n\nBuild it only if you trust where it came from. You can look at the project and try the circuit without building.',
-        buttons: ['Don’t build', 'I trust it: build'],
+          'This project was not made on this computer. Building its code runs tools here, and a bad project can misuse them to run anything. A program on a real board can do harm too: some boards can act as a keyboard and type on this computer.\n\nGo on only if you trust where it came from. You can look at the project and its circuit without this.',
+        buttons: ['Don’t go on', 'I trust it: go on'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      return response === 1;
+    },
+    async askErase({ name, version, download }, place) {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        message: 'Delete what is on the board and put MicroPython on it?',
+        detail: `This deletes what is on the board now: its program and its files.\n\nMade for: ${name}\nWhere: ${place}\nTo download: MicroPython ${version}, ${(download / (1024 * 1024)).toFixed(1)} MB from micropython.org`,
+        buttons: ['Cancel', 'Delete and install'],
         defaultId: 0,
         cancelId: 0,
       });

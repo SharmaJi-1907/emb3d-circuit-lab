@@ -1,6 +1,6 @@
 // What the window may ask about code, checked before anything is done with it. The window is sandboxed, but a fault
 // in it must still not be able to start a program with arguments of its choosing, or learn where things are.
-import type { BoardId, BuildResult, CodeEvent, Outcome } from '@anu/contract';
+import type { BoardId, BuildResult, CodeEvent, Firmware, Outcome } from '@anu/contract';
 import { isBoard, type Tools } from '@anu/build';
 import type { Devices } from '@anu/devices';
 import { isSketchName, MAX_SKETCH_FILES } from '@anu/document';
@@ -12,12 +12,17 @@ export interface CodeParts {
   readonly trust: Trust;
   /** Asks the user, in a dialog of the main process, whether they trust the project in the folder with this name. */
   readonly askTrust: (folder: string) => Promise<boolean>;
+  /** Asks the user, in a dialog of the main process, whether this firmware may take the place of all that is on the board there. */
+  readonly askErase: (firmware: Firmware, place: string) => Promise<boolean>;
   /** Takes real paths out of a text. */
   readonly hide: (text: string) => string;
 }
 
 const MAX_TYPED = 64 * 1024;
 const NOT_TRUSTED = 'Not built. Anu builds this project only after you say that you trust it.';
+const NOT_SENT = 'Not sent. Anu puts this project on a board only after you say that you trust it.';
+
+const NO_PLACE = 'Nothing was written: that board is not there. Was it unplugged?';
 
 /** The code files as the window sent them, or undefined when that is not what it sent. The sizes are checked by the build. */
 export function sketchOf(value: unknown): Map<string, string> | undefined {
@@ -45,7 +50,7 @@ const refused: Outcome = { ok: false, text: 'Anu did not understand that request
 
 /** One function for each thing the window may ask, by the name the bridge calls it. Each checks its own arguments. */
 export function codeCalls(parts: CodeParts): Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>> {
-  const { tools, devices, trust, askTrust, hide } = parts;
+  const { tools, devices, trust, askTrust, askErase, hide } = parts;
   const clean = <T>(answer: Promise<T>): Promise<T> => answer.then((value) => cleaned(value, hide));
   /** One question at a time, also when two builds are asked for at once. */
   let asking: Promise<boolean> | undefined;
@@ -57,6 +62,32 @@ export function codeCalls(parts: CodeParts): Readonly<Record<string, (...args: u
     return true;
   };
   const trusted = (): Promise<boolean> => (asking ??= ask().finally(() => (asking = undefined)));
+  const python = async (files: unknown, port: unknown, work: (files: Map<string, string>, port: string) => Promise<Outcome>): Promise<Outcome> => {
+    const own = sketchOf(files);
+    const id = text(port);
+    if (!own || id === undefined) return refused;
+    // A board with a USB port of its own can be a keyboard to this computer, and type anything.
+    if (!(await trusted())) return { ok: false, text: NOT_SENT };
+    return clean(work(own, id));
+  };
+  let erasing = false;
+  /** Writing firmware deletes what is on the board, so the window's word that the user wants it is not enough. */
+  const install = async (id: string, port: string): Promise<Outcome> => {
+    const firmware = devices.firmware().find((f) => f.id === id);
+    const place = async (): Promise<string | undefined> => (await devices.ports()).find((p) => p.id === port)?.name;
+    const name = firmware && (await place());
+    if (!firmware || name === undefined) return { ok: false, text: NO_PLACE };
+    if (erasing) return { ok: false, text: 'Anu has already asked about this. Answer that question first.' };
+    erasing = true;
+    try {
+      if (!(await askErase(firmware, name))) return { ok: false, text: 'Nothing was written. The board is as it was.' };
+      // The question can stand there for long, and the yes was for this board only.
+      if ((await place()) !== name) return { ok: false, text: NO_PLACE };
+      return await devices.installFirmware(id, port);
+    } finally {
+      erasing = false;
+    }
+  };
   const calls: Record<string, (...args: unknown[]) => Promise<unknown>> = {
     tools: () => tools.tools(),
     getTools: () => clean(tools.getTools()),
@@ -68,7 +99,9 @@ export function codeCalls(parts: CodeParts): Readonly<Record<string, (...args: u
       const debug = typeof options === 'object' && options !== null && (options as { readonly debug?: unknown }).debug === true;
       const result = await tools.build(files, board, { debug });
       // Not the program itself: it is the bytes for the board.
-      return result.ok ? { ...cleaned({ ...result, hex: null }, hide), hex: result.hex } : cleaned(result, hide);
+      if (!result.ok) return cleaned(result, hide);
+      const { hex, uf2, ...rest } = result;
+      return { ...cleaned(rest, hide), hex, ...(uf2 ? { uf2 } : {}) };
     },
     async stop() {
       tools.stop();
@@ -88,6 +121,11 @@ export function codeCalls(parts: CodeParts): Readonly<Record<string, (...args: u
       if (what !== undefined) devices.writeSerial(what);
     },
     closeSerial: () => devices.closeSerial(),
+    runPython: (files, port) => python(files, port, (own, id) => devices.runPython(own, id)),
+    savePython: (files, port) => python(files, port, (own, id) => devices.savePython(own, id)),
+    stopPython: () => clean(devices.stopPython()),
+    firmware: async () => devices.firmware(),
+    installFirmware: async (id, port) => (text(id) === undefined || text(port) === undefined ? refused : clean(install(id as string, port as string))),
   };
   return calls;
 }
