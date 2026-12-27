@@ -1,0 +1,134 @@
+/* Anu's design tokens. The palette comes from the CircuitLab website, made calmer and with stronger text.
+   Everything on the screen, the drawing included, takes its colours from here. Dark is the default. */
+:root {
+  --bg: #0a0a14;
+  --bg-panel: #11111f;
+  --bg-raised: #1a1a2e;
+  --bg-hover: #23233c;
+  --bg-active: #2b2b4a;
+  --border: #2c2c47;
+  --border-strong: #686890;
+
+  --text: #ececf4;
+  --text-soft: #a9a9c6;
+  --accent: #35c8ee;
+  --accent-soft: #123344;
+  --on-accent: #05050a;
+
+  --danger: #ff7a70;
+  --danger-soft: #3a1a20;
+  --warn: #ffb245;
+  --warn-soft: #362812;
+  --good: #35d68c;
+  --on-good: #04150d;
+  --scrim: rgb(5 5 10 / 0.7);
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.55);
+
+  /* The page */
+  --paper: #0d0d18;
+  --grid: #30304a;
+  --grid-strong: #494968;
+  --symbol: #dcdcec;
+  --wire: #8f8fb4;
+  --pin-open: #ff9f5a;
+  --join: #35d68c;
+  --flow: #fff3b0;
+
+  /* Voltage: one colour below zero, grey at zero, another above. The two also differ for people who cannot tell red from green. */
+  --volts-low: #6d9bff;
+  --volts-zero: #77778f;
+  --volts-high: #ff7a3d;
+  --volts-none: #a9a9c6;
+
+  --light-red: #ff3b30;
+  --light-yellow: #ffd21f;
+  --light-green: #2ee66b;
+  --light-blue: #3f8cff;
+  --light-white: #fff6dd;
+
+  /* The oscilloscope's screen stays dark in both themes, like the real thing. */
+  --screen: #07100f;
+  --screen-grid: #29433f;
+  --screen-text: #c9dcd8;
+  --channel-1: #ffd23d;
+  --channel-2: #4cd3ff;
+  --channel-3: #8dff9e;
+  --channel-4: #ffa3d0;
+  --on-channel: #05050a;
+
+  /* Code: each kind of word has its own colour, and bold or slanted letters too. */
+  --code-keyword: #d9a2ff;
+  --code-type: #5fd0c5;
+  --code-function: #8ab4ff;
+  --code-number: #ffb86b;
+  --code-string: #a5e075;
+  --code-comment: #a3a3c2;
+  --code-macro: #ff9db0;
+  --code-line: #15152a;
+  --code-pick: #25355a;
+
+  --font: system-ui, 'Segoe UI', 'Noto Sans', sans-serif;
+  --mono: ui-monospace, 'DejaVu Sans Mono', 'Liberation Mono', 'Cascadia Mono', Consolas, monospace;
+  --size: 14px;
+  --size-big: 16px;
+  --radius: 6px;
+  --radius-big: 10px;
+  --quick: 0.12s ease;
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg: #eef1f6;
+  --bg-panel: #ffffff;
+  --bg-raised: #f1f4f9;
+  --bg-hover: #e3e9f2;
+  --bg-active: #d3dfec;
+  --border: #cfd6e2;
+  --border-strong: #717d94;
+
+  --text: #15181f;
+  --text-soft: #4a5468;
+  --accent: #006a96;
+  --accent-soft: #d9edf6;
+  --on-accent: #ffffff;
+
+  --danger: #b71c1c;
+  --danger-soft: #fdeaea;
+  --warn: #8a4b00;
+  --warn-soft: #fdf1de;
+  --good: #08704a;
+  --on-good: #ffffff;
+  --scrim: rgb(20 30 60 / 0.4);
+  --shadow: 0 6px 24px rgb(20 30 60 / 0.2);
+
+  --paper: #fbfcfe;
+  --grid: #cdd4e0;
+  --grid-strong: #a9b3c5;
+  --symbol: #1e2430;
+  --wire: #5a6680;
+  --pin-open: #b34700;
+  --join: #08855a;
+  --flow: #1b1b1b;
+
+  --volts-low: #1f4fd1;
+  --volts-zero: #8a93a5;
+  --volts-high: #dd4a00;
+  --volts-none: #5a6680;
+
+  --light-red: #ff2a1f;
+  --light-yellow: #f5b800;
+  --light-green: #12c750;
+  --light-blue: #2f7bff;
+  --light-white: #f2c14e;
+
+  --code-keyword: #7a1fa2;
+  --code-type: #00695c;
+  --code-function: #0b4fb3;
+  --code-number: #8f4a00;
+  --code-string: #2e6b0f;
+  --code-comment: #4f596b;
+  --code-macro: #a3123a;
+  --code-line: #eef2f8;
+  --code-pick: #c8ddf8;
+  color-scheme: light;
+}

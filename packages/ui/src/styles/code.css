@@ -1,0 +1,619 @@
+/* The code lab. The editor on the left, what came of the build on the right, the serial monitor below. */
+.code {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 320px;
+  grid-template-areas:
+    'tools tools'
+    'editor results'
+    'serial serial';
+}
+
+.code-tools {
+  display: flex;
+  grid-area: tools;
+  align-items: center;
+  gap: 14px;
+  min-height: 55px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.code-tools .tools {
+  align-items: center;
+}
+
+.code-tools .tools + .tools {
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+
+.code-tools select {
+  max-width: 240px;
+}
+
+/* Build, Run and Stop: the buttons this screen is about. */
+.big {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  margin-right: 4px;
+  padding: 0 16px;
+  border: 2px solid var(--border-strong);
+  border-radius: 21px;
+  background: var(--bg-raised);
+  font-size: var(--size-big);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.big:hover:not([aria-disabled='true']) {
+  background: var(--bg-hover);
+}
+
+.big.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.big.main:hover:not([aria-disabled='true']) {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+.code-main {
+  display: flex;
+  grid-area: editor;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.file-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.file-tabs {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.file-tab {
+  padding: 6px 14px 4px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: transparent;
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+.file-tab:hover {
+  background: var(--bg-hover);
+}
+
+.file-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.file-tab[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.code-editor {
+  flex: 1;
+  min-height: 0;
+  background: var(--paper);
+}
+
+.code-loading {
+  padding: 16px;
+}
+
+/* Result, and the debugger's panel in its place */
+.results,
+.debug {
+  display: flex;
+  grid-area: results;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 4px 6px 8px 14px;
+  border-left: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.results > .scroll,
+.debug > .scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 8px 8px 0;
+}
+
+.results .scroll > *,
+.debug .scroll > *,
+.result-body > * {
+  flex: none;
+}
+
+.result-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--size-big);
+}
+
+.verdict[data-look='good'] .icon {
+  color: var(--good);
+}
+
+.verdict[data-look='warn'] .icon {
+  color: var(--warn);
+}
+
+.verdict[data-look='bad'] .icon {
+  color: var(--danger);
+}
+
+.busy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.working {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  accent-color: var(--accent);
+}
+
+.running {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--good);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.running[data-look='bad'] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.use-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+.use .figure {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.use-bar {
+  height: 10px;
+  margin-top: 2px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg);
+}
+
+.use-bar span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  background: var(--accent);
+}
+
+.use[data-full] .use-bar span {
+  background: var(--danger);
+}
+
+.problems li + li {
+  margin-top: 6px;
+}
+
+.problem-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.problem-text code,
+.compiler {
+  margin: 0;
+  color: var(--text-soft);
+  font: 12.5px / 1.4 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.findings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: finding;
+}
+
+.findings li {
+  display: flex;
+  gap: 8px;
+}
+
+.findings .fine .icon {
+  color: var(--good);
+}
+
+/* Debug: where the program stands, in the place of Result */
+.verdict[data-look='run'] .icon {
+  color: var(--good);
+}
+
+.verdict[data-look='stop'] .icon {
+  color: var(--warn);
+}
+
+.debug-note {
+  padding: 6px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+}
+
+.debug-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* All in one row of the narrow panel. */
+.debug-steps .button {
+  padding-inline: 8px;
+}
+
+/* The program runs: these are the values of the last stop. */
+.debug-values[data-old] {
+  color: var(--text-soft);
+  font-style: italic;
+}
+
+.vars {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.vars caption {
+  padding: 4px 0 2px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.vars th,
+.vars td {
+  padding: 3px 4px;
+  border-top: 1px solid var(--border);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.vars > tbody > tr > th {
+  width: 44%;
+}
+
+.var-name,
+.var-value {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.var-name {
+  font-weight: 650;
+}
+
+.var-type {
+  margin-left: 2px;
+  color: var(--text-soft);
+  font-size: 12.5px;
+}
+
+/* Changed since the last stop: a bar, bold, and the word. */
+.vars tr[data-changed] > td {
+  box-shadow: inset 3px 0 var(--accent);
+  background: var(--accent-soft);
+}
+
+.vars tr[data-changed] > td .var-value {
+  font-weight: 700;
+}
+
+.var-changed {
+  margin-left: 2px;
+  color: var(--text-soft);
+  font-size: 12.5px;
+}
+
+.vars summary {
+  cursor: pointer;
+}
+
+.vars.inner {
+  margin-top: 3px;
+}
+
+.debug-stops ul {
+  margin: 2px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+/* Serial monitor */
+.serial {
+  display: flex;
+  grid-area: serial;
+  flex-direction: column;
+  gap: 6px;
+  height: 214px;
+  padding: 4px 12px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.serial-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.serial-note[data-look='bad'] {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.serial-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.serial-out {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 6px 10px;
+  font: 13px / 1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.serial-out:focus-visible {
+  outline-offset: -2px;
+}
+
+.serial-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* The plotter is one dark screen in both themes, like the oscilloscope: the curves on the left, their names on the right. */
+.plot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--screen);
+  color: var(--screen-text);
+}
+
+.plot-frame {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.plot-screen {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+.plot-legend {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 176px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.series {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.series-line {
+  display: inline-block;
+  width: 24px;
+  margin-right: 6px;
+  border-top: 3px solid var(--channel-1);
+  vertical-align: middle;
+}
+
+.series-2 .series-line {
+  border-top: 3px dashed var(--channel-2);
+}
+
+.series-3 .series-line {
+  border-top: 3px dotted var(--channel-3);
+}
+
+.series-4 .series-line {
+  border-top: 3px double var(--channel-4);
+}
+
+.serial-in {
+  display: flex;
+  gap: 8px;
+}
+
+.serial-in input {
+  flex: 1;
+}
+
+/* Board packs and libraries */
+.pack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px 84px;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.pack-words,
+.pack-state {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.installed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.installed .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--good);
+}
+
+.packs[data-working] .pack button {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.packs .dialog-body {
+  min-height: 300px;
+}
+
+.offline {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+}
+
+.offline .icon {
+  color: var(--warn);
+}
+
+/* Four big buttons and the real board in one row: the packs keep their picture and lose their words first. */
+@media (max-width: 1440px) {
+  [data-command='packs'] span {
+    display: none;
+  }
+}
+
+@media (max-width: 1240px) {
+  .code {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+
+  /* Build, Run, Debug and Stop say what they are in a word. */
+  .big .icon {
+    display: none;
+  }
+
+  .code-tools {
+    gap: 8px;
+  }
+
+  .code-tools .tools + .tools {
+    padding-left: 8px;
+  }
+
+  .code-tools select {
+    max-width: 150px;
+  }
+
+  /* The board's name with "(in the circuit)" has to be readable. */
+  .code-tools #code-board {
+    max-width: 215px;
+  }
+
+  .big {
+    padding: 0 12px;
+  }
+
+  [data-command='doctor'] span,
+  .serial [data-serial] span {
+    display: none;
+  }
+}
+
+@media (max-height: 680px) {
+  .serial {
+    height: 196px;
+  }
+}

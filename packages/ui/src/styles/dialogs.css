@@ -1,0 +1,138 @@
+.dialog {
+  width: min(480px, 92vw);
+  max-height: 84vh;
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-big);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialog::backdrop {
+  background: var(--scrim);
+}
+
+.dialog.wide {
+  width: min(980px, 94vw);
+}
+
+.dialog h2 {
+  font-size: 18px;
+}
+
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.plain li + li {
+  margin-top: 4px;
+}
+
+.dialog .plain {
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.row {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  text-align: left;
+}
+
+.row:hover {
+  background: var(--bg-hover);
+}
+
+.columns {
+  columns: 3 260px;
+  column-gap: 28px;
+}
+
+.columns section {
+  margin-bottom: 16px;
+  break-inside: avoid;
+}
+
+.keys > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.keys dd {
+  color: var(--text-soft);
+  text-align: right;
+}
+
+.palette {
+  width: min(620px, 92vw);
+  margin-top: 12vh;
+  padding: 12px;
+}
+
+.palette[open] {
+  gap: 8px;
+}
+
+.palette-input {
+  height: 42px;
+  font-size: var(--size-big);
+}
+
+.palette .search .icon {
+  top: 12px;
+}
+
+.palette-list {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.palette-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.palette-name {
+  flex: 1;
+}
+
+.palette-list li:hover {
+  background: var(--bg-hover);
+}
+
+.palette-list li[aria-selected='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
