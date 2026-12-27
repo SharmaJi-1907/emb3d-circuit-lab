@@ -60,6 +60,7 @@ Problems we know about and have not fixed yet. If you find a new one, please [op
 | D76, D100, D131 | ⚪ | Small display details: a very small voltage can be shown as a reading, and the card of a picked part covers the bottom right corner of the page |
 | D112 | ⚪ | `Esc`, then `Tab` leaves the code editor, but only a screen reader is told so |
 | D139 | ⚪ | Typing in the code editor writes one line about a blocked style into the developer console. Nothing visible is missing |
+| D140 | ⚪ | On a computer without the font Noto Sans, letters are a little wider, and the last category of the parts panel can be cut off by about 2 pixels |
 
 ## Development
 
