@@ -1,0 +1,21 @@
+* A bridge of four 1N4007 behind a 12 V, 50 Hz generator of 50 ohm, with 100 uF and 1k. Run: ngspice -b bridge.cir
+.include models.inc
+V1 g b sin(0 12 50)
+RG g a 50
+D1 a p d4007
+D2 b p d4007
+D3 0 a d4007
+D4 0 b d4007
+R1 p 0 1k
+C1 p 0 100u
+RB b 0 1e9
+.options method=trap
+.tran 20u 1 0 20u
+.control
+run
+meas tran mean avg v(p) from=0.8 to=1
+meas tran top max v(p) from=0.8 to=1
+meas tran bottom min v(p) from=0.8 to=1
+quit
+.endc
+.end

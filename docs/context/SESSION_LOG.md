@@ -16,6 +16,58 @@ Entry format:
 
 ---
 
+## 2026-12-27 — The full version: virtual boards, code lab, debugger, 3D boards and Ask
+
+- **Tool / who:** Claude Code (Opus 5.6) as the lead, with Fable agents, for the owner. The owner asked for the full version to be built today, with the common boards first.
+- **Branch:** `chore/ci-github-actions`. Nothing is committed.
+- **Done:**
+  1. A1a: seven new examples, so the ten lab circuits are all there, each checked as the user gets it. All ten were inside the plan's limits at the first run.
+  2. A virtual Uno and Nano that run real compiled programs (A1b).
+  3. The Code screen: editor, build, packs, libraries, serial monitor, plotter (A3a), `pins.h` (A3b) and a debugger (A3c).
+  4. The 3D Boards screen with the Uno, the Nano and the ESP32 DevKit (A2a, A2b).
+  5. Tools for real boards: ports, upload, connection doctor (A4a). **Never tried with a real board.**
+  6. The Ask screen: exact answers, no AI model (A5a).
+  7. Two independent testers tried to break it. What they found is fixed or listed in [BUGS.md](../tracking/BUGS.md). The most serious, both fixed, were D102 (a stranger's project could be built without the question) and D115 (confident wrong answers from Ask).
+  8. The shared contract grew ([ADR 0016](../decisions/0016-contract-for-code-and-boards.md)); the owner still has to review it.
+  9. A sample program for a test held the owner's home folder in its debug data. It is taken out, and the script that builds it takes it out each time.
+- **Tests run and results:** 
+  - Lint 0 warnings, types clean, unit tests 1,674 passed and 1 skipped (the real download), with the real compiler.
+  - Window tests 105 passed; desktop tests 12 passed, and one more was added after that. Then all of them four times over: 420 of 420 and 52 of 52.
+  - Website: 214 of 220 passed at a load of 30 on 8 cores. The 6 others ran out of time, 5 of them in the 3D viewer; run again with one browser at a time, both of their files passed (24 of 24). All 220 had passed earlier the same day, and no file of the website was changed.
+  - The installer builds: `.deb` 100 MB, AppImage 124 MB. The AppImage was started: an example is built, its program runs, and the 3D board shows. **The `.deb` was not installed.**
+- **Left open:** no real board was connected; programs on a virtual ESP32 (A2c); comparing the simulation with a real board (step 4 of the plan); our own AI model (A5b); Windows; the GitHub workflow has never run; the open bugs above.
+- **Next step:** the owner tries Anu (`npm run anu`), reviews the contract, the trust rule and uploading, and commits.
+
+## 2026-12-27 — Anu: from plan to the first working version
+
+- **Tool / who:** Claude Code (Opus 5.6) with several AI agents, for the owner. Started on 2026-12-26.
+- **Branch:** `chore/ci-github-actions`, by the owner's choice. Nothing is committed yet.
+- **Done:**
+  1. The owner approved [ANU_PLAN.md](../planning/ANU_PLAN.md): a desktop app, Linux first. ADRs 0010 to 0015 are new; 0004 to 0007 and 0009 are marked as replaced.
+  2. The first working Anu: `packages/contract`, `document`, `parts` (30 parts), `sim` (a changed copy of Bredbord's engine), `ui`, and `apps/desktop` (Electron).
+  3. The Linux installer builds (100 MB). The app from it starts; the `.deb` itself was not installed.
+  4. Two independent testers tried to break it. One looked at files and safety, one at electronics. What they found is fixed (D67 to D72 in [BUGS.md](../tracking/BUGS.md)) or listed there (D63, D65, D73 to D76).
+  5. Two tests that failed only on a busy computer measure something steadier now.
+- **Tests run and results:** not written down by that session. The next one ran everything on the same files: 479 unit tests passed, 27 of 28 window tests, 5 of 6 desktop tests, 220 website tests. See the entry above for the two that failed.
+- **Left open:**
+  - The owner's yes for two additions to the shared contract: average and RMS values (D63), and the picture of a closed switch (D65)
+  - The trial of the window in Electron on its own, and the second look at the virtual ESP32, had not finished
+  - Not tried: installing the `.deb`, a full disk, a touchpad, a screen reader, the GitHub workflow
+- **Next step:** the owner tries Anu (`npm run anu`) and commits. Then row A1a, the ten lab circuits as tests and examples.
+
+## 2026-09-19 — R0: accept the roadmap ADRs, Phase 0 starts
+
+- **Tool / who:** Claude Code (Opus), with the owner.
+- **Branch:** `docs/accept-roadmap-adrs` (row R0), from `phase/0-foundations`. At the start, `main`, `phase/0-foundations` and this branch were all at `a4e221c`, so the "uncommitted on `main`" note in PROJECT_CONTEXT was out of date. It is fixed now.
+- **Done:**
+  1. The owner said "go" on the plan: ADRs 0004–0008 are marked **Accepted (2026-09-19)**.
+  2. New [ADR 0009](../decisions/0009-vanilla-js-with-type-checks.md): stay on vanilla JS, with JSDoc + `checkJs` type checks (roadmap decision 4 had no ADR; row R0d depends on it).
+  3. "Proposed" removed from [docs/README.md](../README.md), [ROADMAP.md](../planning/ROADMAP.md) (decisions table, open questions) and PROJECT_CONTEXT.
+  4. PROGRESS: Phase 0 and R0 🔄, #32 ✅. CHANGELOG updated.
+- **Tests run and results:** `npm test`: **220 passed**, lint 0 warnings, the docs link test passing (it covers the new ADR 0009 links). `npm run build`: clean. No test had to fail first, because only docs changed.
+- **Left open:** the later questions in ROADMAP "Open questions" (hosted AI before Phase 8, which server runs our model); the "check before launch" items in ADR 0004.
+- **Next step:** the owner merges the R0 PR into `phase/0-foundations`, then row R0a `chore/ci-github-actions`.
+
 ## 2026-09-18 — Audit, #32 fixes, roadmap and docs structure
 
 - **Tool / who:** Claude Code (Opus), with the owner.

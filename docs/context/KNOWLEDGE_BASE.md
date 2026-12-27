@@ -2,6 +2,58 @@
 
 Facts and research the plan rests on, **with sources**, so nobody has to research them again. Numbers change: each section has the date it was checked. Re-check before relying on it for a launch. Anything marked _unverified_ could not be confirmed from an official source.
 
+## Anu's research (checked 2026-12-26)
+
+The full reports are kept by the owner outside this repository. What the plan rests on:
+
+- **Nearest rivals:** netfault (MIT), ElectriCAD (GPL-3.0, Windows only) and WireWise (a prototype) each do a part of what Anu plans. We found none that is free, offline and beginner-ready on both systems, runs your compiled program in the circuit, and compares it with a real board by fixed rules.
+- **What breaks uploads:** in 53 solved upload problems we read, wiring and faulty boards caused 20, drivers and permissions 9.
+- **Sizes for ESP32 (core 4.0.0, Linux):** all tools 2,200 MB; one classic ESP32 527 MB; one S3 563 MB; one C3 1,040 MB. Debug tools add about 45 to 48 MB.
+- **Virtual chips:** Uno and Nano run in the engine we use. Espressif's emulator runs in a browser but is closed source. esp32sim is MIT. No virtual ESP8266 was found.
+- **The 555:** TI's LM555 sheet gives 80 mV at 4.5 mA for the discharge pin (typical) and 2.25 % timing error. The simple textbook formula ignores that voltage, so at 5 V with small resistors it is 2 to 3 % away from the real chip.
+- **IRF9540** (Vishay sheet 91078): threshold 2 to 4 V, at most 0.20 ohm at 10 V.
+- **Drivers cannot be packed:** FTDI's licence forbids it, and no permission was found from the others.
+
+## Formulas and tables behind the Ask screen (2026-12-27)
+
+Each answer shows its own source. They are in [packages/search/src/sums.ts](../../packages/search/src/sums.ts):
+
+- **555:** [Texas Instruments LM555 datasheet, SNAS548](https://www.ti.com/lit/ds/symlink/lm555.pdf).
+- **Colours and letters on resistors (4k7):** IEC 60062.
+- **The E12 values** (10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82): IEC 60063.
+- **arduino-cli:** `lib search` downloads its list again when the stored one is more than an hour old. Without the internet it fails, although the list is there.
+
+## Debugging Arduino programs (2026-12-27)
+
+Found by building with arduino:avr 1.8.8 (avr-gcc 7.3) and reading what the compiler wrote:
+
+- The pack builds with `-flto`, which moves code between functions. For debugging, `-fno-lto` is needed, through `compiler.cpp.extra_flags` and its sisters.
+- With `-Os` or `-Og` lines share code and variables lose their place. `#pragma GCC optimize ("O0")` at the top of the user's own files gives each line its own code, while the core and the libraries stay fast.
+- `-fno-var-tracking` makes the compiler name a variable's place in memory rather than guess at registers.
+- The compiler counts data memory from `0x800000`.
+- Interrupt handlers put the chip's status away with `push r0`, and the compiler's notes on the stack leave that byte out. Everything put away later lies one byte further than the notes say.
+
+## Three.js in Anu (2026-12-27)
+
+- Three.js 0.186 warns about `PCFSoftShadowMap`. Use the default shadows with `shadow.radius`.
+- `gl.finish()` does not wait in Chrome, so times measured round a draw call hide the real cost. Measure from picture to picture.
+- Mirroring a room in metal (PMREM) costs about 6 s without a graphics card.
+- Chrome without a graphics card prints "GPU stall due to ReadPixels" for every 3D canvas, also an empty one. The window tests let exactly this line through on the 3D Boards screen.
+
+## The first three boards (checked 2026-12-27)
+
+The data goes into `packages/boards`, with every source. No real board was measured.
+
+- **Uno R3 and Nano:** pin positions and outlines come from Arduino's own board files and agree with KiCad's footprints. Pin order, chip pins and functions agree with [Arduino's pinout sheet of the Uno](https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf), [that of the Nano](https://docs.arduino.cc/resources/pinouts/A000005-full-pinout.pdf) and Microchip's datasheet. 20 mA from a pin, 50 mA from the 3.3 V pin.
+- **ESP32 DevKit V1 (30 pins, ESP32-WROOM-32):** pin order from DOIT's schematic and three more sources; functions checked against Espressif's datasheet. Copies differ: about 0.5 mm in size, up to 1.4 mm in the holes, and the lights sit in different places. A 36-pin board with the same name exists and is another board.
+- **Estimated, not confirmed:** almost all heights of parts, the thickness of the Uno and the ESP32 board, USB socket sizes on the Nano and the ESP32, and the ESP32's lights. These only change how the 3D model looks, not the pins.
+- **No maker's figure found:** the highest voltage for VIN on the ESP32 board. 5 V is safe, because VIN is the USB's 5 V behind a diode.
+- **Where sources disagree:**
+  - Wokwi has the ESP32's VN above VP. Four other sources have EN, VP, VN, and we follow them.
+  - Arduino's text says the Nano has Micro-B USB. Its board file and tech specs say Mini-B, which we use.
+  - The Uno's datasheet table prints "A4/SD4" where the board says SDA.
+  - KiCad's Uno footprint is mirrored.
+
 ## How online simulators work (checked 2026-09-18)
 
 - **Wokwi** ([docs](https://docs.wokwi.com/)):

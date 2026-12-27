@@ -21,10 +21,10 @@ Three checklists: one for a feature PR, one for a phase PR, and one for a deploy
 
 - [ ] Every row of the phase in [PROGRESS.md](../tracking/PROGRESS.md) is ✅
 - [ ] On the phase branch: `npm test`, `npm run build`, and `npx playwright test tests/smoke --repeat-each=4` with 0 unexpected
-- [ ] The phase's "Done when" in [ROADMAP.md](../planning/ROADMAP.md) is met, and **the owner has checked it on the preview link**
+- [ ] The phase's "Done when" in [ANU_PLAN.md](../planning/ANU_PLAN.md) is met, and **the owner has checked it in the built app**
 - [ ] Security: the items in [SECURITY_RULES.md](SECURITY_RULES.md) that apply to this phase (RLS tests, secrets, headers) pass
 - [ ] Docs:
-  - ROADMAP phase status
+  - ANU_PLAN and PROGRESS status
   - ARCHITECTURE (if the structure changed)
   - RISK_REGISTER reviewed
   - ADRs accepted or added

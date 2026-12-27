@@ -1,0 +1,19 @@
+{
+  "name": "@anu/build",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Building code with arduino-cli: finding it, fetching it, errors a beginner can read, packs and libraries",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/helpers.ts"
+  },
+  "dependencies": {
+    "@anu/contract": "0.1.0",
+    "@anu/document": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

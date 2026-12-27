@@ -1,6 +1,6 @@
 # 0005 — Simulator engine: our own time-step solver in the browser
 
-- **Status:** Proposed (waiting for the owner's OK)
+- **Status:** Accepted (2026-09-19) **Replaced on 2026-12-26 by [ADR 0012](0012-simulation-engine.md).**
 - **Date:** 2026-09-18
 
 ## Context

@@ -1,0 +1,645 @@
+/* The 3D Boards screen. Columns: the pins, the board, the details. */
+
+/* What a board is made of. These are the colours of real things, so they are the same in both themes:
+   only the room round the board follows the theme. The 3D model and the flat drawing both read them. */
+:root {
+  --board-mask-teal: #0a7d85;
+  --board-mask-blue: #1f4e9c;
+  --board-mask-green: #1f6a3d;
+  --board-mask-black: #1d1e23;
+  --board-edge: #8f8558;
+  --board-silk: #f3f3ee;
+  --board-gold: #e3b24c;
+  --board-tin: #c9ccd1;
+  --board-metal: #a9aeb5;
+  --board-plastic: #17181b;
+  --board-chip: #232428;
+  --board-chip-ink: rgb(214 214 214 / 0.85);
+  --board-metal-ink: rgb(38 38 44 / 0.8);
+  --board-white: #ecebe4;
+  --board-copper: #b98a4e;
+  --board-module: #15171a;
+  --board-dark: #050506;
+  --board-clear: #e6e8ea;
+  --board-mark: #ff4fa3;
+  --board-point: #ffffff;
+  --board-tag: #ffffff;
+  --board-tag-ink: #14141c;
+  --board-sky: #1b1e2c;
+  --board-floor: #3b4058;
+}
+
+:root[data-theme='light'] {
+  --board-sky: #d9e0ea;
+  --board-floor: #f8fafc;
+}
+
+.boards {
+  display: grid;
+  grid-template-areas:
+    'bar bar bar'
+    'pins stage info';
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: clamp(310px, 27vw, 380px) minmax(0, 1fr) clamp(270px, 24vw, 340px);
+  min-height: 0;
+}
+
+.board-bar {
+  grid-area: bar;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.board-badge,
+.board-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.board-badge {
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.board-state {
+  align-items: flex-start;
+}
+
+.board-badge[data-virtual='program'] .icon,
+.board-state[data-virtual='program'] .icon {
+  color: var(--good);
+}
+
+.board-badge[data-virtual='information'],
+.board-state[data-virtual='information'] {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.board-state[data-virtual='information'] {
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+}
+
+.board-badge[data-virtual='information'] .icon,
+.board-state[data-virtual='information'] .icon {
+  color: var(--warn);
+}
+
+/* The pins */
+
+.board-pins {
+  grid-area: pins;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 0 0 10px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.board-pins > :not(.scroll) {
+  margin-right: 10px;
+}
+
+.board-pins > .scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.board-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.board-filter {
+  min-height: 28px;
+  padding: 1px 9px;
+  border-color: var(--border);
+  border-radius: 999px;
+}
+
+.board-number {
+  color: var(--text-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-count {
+  font-size: 12px;
+}
+
+.board-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.board-table :is(th, td) {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.board-table thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--bg-panel);
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.board-table tbody tr[data-pin] {
+  cursor: pointer;
+}
+
+.board-table tr[data-pointed] {
+  background: var(--bg-hover);
+}
+
+/* The picked pin: a bar on its left and heavier letters, not only another colour. */
+.board-table tr[aria-selected='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.board-pin {
+  min-width: 46px;
+  min-height: 26px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  font-family: var(--mono);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.board-pin:hover {
+  background: var(--bg-hover);
+}
+
+.board-pin[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.board-chip {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Each kind of pin has its own shape before its name, and its own colour as well. */
+.board-kind {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.board-kind::before {
+  content: '○';
+  color: var(--text-soft);
+}
+
+.board-kind[data-kind='power']::before {
+  content: '▲';
+  color: var(--danger);
+}
+
+.board-kind[data-kind='ground']::before {
+  content: '▼';
+}
+
+.board-kind[data-kind='digital']::before {
+  content: '■';
+  color: var(--accent);
+}
+
+.board-kind[data-kind='analog']::before {
+  content: '●';
+  color: var(--good);
+}
+
+.board-kind[data-kind='control']::before {
+  content: '◆';
+  color: var(--warn);
+}
+
+.board-flag {
+  display: inline-flex;
+  margin-left: 4px;
+  color: var(--warn);
+  vertical-align: text-bottom;
+}
+
+.board-flag .icon,
+.board-list .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* The board */
+
+.board-stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--board-sky);
+}
+
+.board-canvas,
+.board-flat {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The 3D picture fills the stage, with the notes over it. */
+.board-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* The flat drawing has the notes above it, so that they hide nothing of the board. */
+.board-stage[data-view='flat'] {
+  display: flex;
+  flex-direction: column;
+}
+
+.board-stage[data-view='flat'] .board-flat {
+  flex: 1;
+  min-height: 0;
+}
+
+.board-stage[data-view='flat'] :is(.board-why, .board-note) {
+  position: static;
+  order: -1;
+  flex: none;
+  max-width: none;
+  margin: 10px 10px 0;
+}
+
+.board-canvas {
+  cursor: grab;
+  touch-action: none;
+}
+
+.board-canvas:active {
+  cursor: grabbing;
+}
+
+.board-stage[data-over='pin'] .board-canvas {
+  cursor: pointer;
+}
+
+.board-canvas:focus-visible {
+  outline-offset: -3px;
+}
+
+.board-loading,
+.board-keys,
+.board-why,
+.board-note {
+  position: absolute;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+}
+
+.board-why,
+.board-note {
+  top: 10px;
+}
+
+.board-loading {
+  bottom: 44px;
+}
+
+.board-keys {
+  bottom: 10px;
+  font-size: 12px;
+}
+
+.board-why,
+.board-note {
+  display: flex;
+  gap: 8px;
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  font-weight: 600;
+}
+
+.board-why:not([hidden]) + .board-note {
+  top: auto;
+  bottom: 10px;
+}
+
+.board-note .icon {
+  color: var(--warn);
+}
+
+.board-tip {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  max-width: 300px;
+  padding: 4px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* The board drawn flat, where 3D cannot be drawn. Lengths are millimetres. */
+
+.flat-outline {
+  fill: var(--board-mask-green);
+  stroke: var(--board-edge);
+  stroke-width: 0.3;
+}
+
+.board-flat[data-colour='teal'] .flat-outline {
+  fill: var(--board-mask-teal);
+}
+
+.board-flat[data-colour='blue'] .flat-outline {
+  fill: var(--board-mask-blue);
+}
+
+.board-flat[data-colour='black'] .flat-outline {
+  fill: var(--board-mask-black);
+}
+
+.flat-solid {
+  fill: var(--board-plastic);
+  stroke: var(--board-silk);
+  stroke-width: 0.15;
+}
+
+.flat-metal {
+  fill: var(--board-metal);
+}
+
+.flat-gold {
+  fill: var(--board-gold);
+}
+
+.flat-chip {
+  fill: var(--board-chip);
+}
+
+.flat-board {
+  fill: var(--board-module);
+}
+
+.flat-white {
+  fill: var(--board-white);
+}
+
+.flat-copper {
+  fill: var(--board-copper);
+}
+
+.flat-solid[data-light='red'][data-lit] {
+  fill: var(--light-red);
+}
+
+.flat-solid[data-light='green'][data-lit] {
+  fill: var(--light-green);
+}
+
+.flat-solid[data-light='yellow'][data-lit] {
+  fill: var(--light-yellow);
+}
+
+.flat-solid[data-light='blue'][data-lit] {
+  fill: var(--light-blue);
+}
+
+/* A lit light has a ring too, so that it is not told by its colour alone. */
+.flat-solid[data-lit] {
+  stroke: var(--text);
+  stroke-width: 0.35;
+}
+
+/* Under the board: seen through it, as a broken line. */
+.flat-under {
+  fill-opacity: 0.35;
+  stroke: var(--text-soft);
+  stroke-dasharray: 0.8 0.5;
+}
+
+.flat-pin {
+  fill: var(--board-gold);
+  stroke: var(--board-dark);
+  stroke-width: 0.25;
+  cursor: pointer;
+}
+
+.flat-name,
+.flat-text {
+  font: 600 1.45px var(--font);
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.flat-name {
+  fill: var(--board-silk);
+}
+
+.flat-end {
+  text-anchor: end;
+}
+
+.flat-text {
+  fill: var(--board-chip-ink);
+  text-anchor: middle;
+}
+
+.flat-mark,
+.flat-point {
+  fill: none;
+  pointer-events: none;
+}
+
+.flat-mark {
+  stroke: var(--board-mark);
+  stroke-width: 0.7;
+}
+
+.flat-point {
+  stroke: var(--board-point);
+  stroke-width: 0.4;
+}
+
+/* The details */
+
+.board-info {
+  grid-area: info;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.board-info > .scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  padding: 10px 14px 16px;
+}
+
+.board-info > .scroll > * {
+  flex: none;
+}
+
+.board-info section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.board-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.board-head h2 {
+  font-family: var(--mono);
+  font-size: 20px;
+}
+
+.board-warning {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+}
+
+.board-warning .icon {
+  color: var(--warn);
+}
+
+.board-live {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.board-facts > div,
+.board-readings > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.board-facts > div {
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.board-facts dt,
+.board-readings dt {
+  flex: none;
+  max-width: 45%;
+  color: var(--text-soft);
+}
+
+.board-facts dd,
+.board-readings dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.board-readings dd {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-readings dd:is([data-reading='volts'], [data-reading='amps']) {
+  font-size: 18px;
+}
+
+.board-ref {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.board-list li {
+  position: relative;
+  padding-left: 14px;
+}
+
+.board-list li::before {
+  content: '•';
+  position: absolute;
+  left: 2px;
+  color: var(--text-soft);
+}
+
+.board-warnings li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.board-warnings li::before {
+  content: none;
+}
+
+.board-warnings .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.board-sources {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+}
+
+.board-sources li {
+  margin-bottom: 6px;
+  /* The name of a file or a page can be one long word. */
+  overflow-wrap: anywhere;
+}
+
+.board-url {
+  display: block;
+  color: var(--text-soft);
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}

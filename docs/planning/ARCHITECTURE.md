@@ -1,5 +1,51 @@
 # Architecture
 
+Two things live in this repository: **Anu**, the desktop app, and the older **CircuitLab** website demo in `src/`.
+
+## Anu
+
+```
+WINDOW (packages/ui)          MAIN PROCESS (apps/desktop/src)      SIMULATOR PROCESS (packages/sim)
+sandboxed, no Node      <->   main.ts     window, dialogs     ->   starts, pings and restarts it
+draws, edits, asks            projects.ts folders and tickets
+      ^                       helper.ts   keeps the simulator alive            ^
+      |                                                                        |
+      +------------ a direct message port for live data -----------------------+
+```
+
+| Package | Job | May import |
+|---|---|---|
+| `packages/contract` | Types for circuits, parts, simulator messages and the host | Nothing |
+| `packages/parts` | Part definitions as data | `contract` |
+| `packages/document` | The project: `Doc` (commands and undo), nets, file format. `@anu/document/disk` does the safe saving and is for the main process only | `contract` |
+| `packages/sim` | `serve()`: runs a netlist and sends frames. The only one that touches `vendor/bredbord` | `contract`, `parts` |
+| `packages/boards` | Boards as data: pins, facts and the shape of the 3D model | `contract` |
+| `packages/search` | Exact answers from Anu's own data, each with its source. No model and no internet | `contract`, `parts`, `boards` |
+| `packages/build` | Starts arduino-cli: building, board packs, libraries. Main process only | `contract`, `document` |
+| `packages/devices` | Ports, serial monitor, uploading, connection doctor. Main process only | `contract`, `build` |
+| `packages/ui` | The window. Talks to the computer only through `Host` | `contract`, `document`, `parts`, `boards`, `search` |
+| `apps/desktop` | Electron: main process, preload script, trust in projects, the simulator's process, installers. Its build collects the licences of all bundled packages, and stops at one it does not know | All of them |
+
+How a change travels:
+
+1. A click becomes a **command** (`doc.run(name, command)`). The document works out what changes, and remembers the item before and after for undo.
+2. `netsOf()` finds which pins are joined and makes a **netlist** with a new `rev` number.
+3. The window sends it to the simulator, which keeps the voltages on capacitors and goes on.
+4. The simulator sends **frames** about 60 times a second: volts per net, amps per pin, glow, warnings and the scope. At most two wait to be drawn; the rest are dropped, so nothing piles up.
+5. The window ignores a frame about an older `rev`.
+
+Files: [ADR 0014](../decisions/0014-project-format.md). Safety: [SECURITY_RULES.md](../rules/SECURITY_RULES.md).
+
+| You're adding… | Put it in |
+|---|---|
+| A part | Data in `packages/parts/src`, and its behaviour in `packages/sim/src` |
+| A board | A folder in `packages/boards/src` that exports `board` and `notes`, and a line in its `index.ts`. The 3D model is built from this data |
+| Something the user can do to a circuit | A command in `packages/document/src/edits.ts` |
+| A screen | A folder in `packages/ui/src` (`circuit`, `boards`, `code`, `ask`), and an entry in the navigation list in `index.ts` |
+| Something only the computer can do | `Host` in the contract, then `apps/desktop` |
+
+# The website demo
+
 ## Folder map
 
 ```
@@ -81,7 +127,7 @@ emmb3d/
 └── docs/                      Documentation (index: docs/README.md)
     ├── context/               The project's memory: PROJECT_CONTEXT, SESSION_LOG, RESUME_PROMPT, KNOWLEDGE_BASE, OBSERVATIONS
     ├── planning/              ROADMAP, ARCHITECTURE (this file), RISK_REGISTER
-    ├── decisions/             ADRs 0001–0008
+    ├── decisions/             ADRs
     ├── tracking/              PROGRESS, BUGS, EXPERIMENTS
     ├── rules/                 CODING_STANDARDS, TESTING_STRATEGY, SECURITY_RULES, REVIEW_CHECKLIST
     ├── guides/                GIT_WORKFLOW, LEARNING_GUIDE
@@ -143,7 +189,3 @@ main.js
 | A small pure helper function | `src/utils/` |
 | A favicon, manifest or robots.txt | `public/` |
 | An image or font used by CSS/JS | a new `src/assets/` folder |
-
-## Where it is going
-
-This page describes the app as it is today: static files, no server. The planned shape (a Cloudflare CDN, Supabase for login and data, the simulator in a Web Worker, a separate admin page) is in [ROADMAP.md](ROADMAP.md), under "How the system fits together", with the reasons in [ADRs 0004–0006](../decisions/). Update this page as each part is built.

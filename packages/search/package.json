@@ -1,0 +1,19 @@
+{
+  "name": "@anu/search",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The AI's data layer: exact answers from Anu's own data, each with its source",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@anu/contract": "0.1.0",
+    "@anu/parts": "0.1.0",
+    "@anu/boards": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

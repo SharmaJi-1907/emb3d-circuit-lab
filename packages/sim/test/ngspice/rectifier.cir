@@ -1,0 +1,17 @@
+* The rectifier example: a 10 V, 50 Hz generator of 50 ohm, a 1N4007, 100 uF and 1k. Run: ngspice -b rectifier.cir
+.include models.inc
+V1 g 0 sin(0 10 50)
+RG g a 50
+D1 a p d4007
+R1 p 0 1k
+C1 p 0 100u
+.options method=trap
+.tran 20u 1 0 20u
+.control
+run
+meas tran mean avg v(p) from=0.8 to=1
+meas tran top max v(p) from=0.8 to=1
+meas tran bottom min v(p) from=0.8 to=1
+quit
+.endc
+.end

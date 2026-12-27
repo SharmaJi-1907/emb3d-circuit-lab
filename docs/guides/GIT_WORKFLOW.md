@@ -4,7 +4,7 @@ How changes get from an idea to `main`.
 
 ## Branch model: phase branches (from the roadmap on)
 
-Decided in [ADR 0008](../decisions/0008-phase-branches.md). Each phase of [ROADMAP.md](../planning/ROADMAP.md) gets its own **phase branch**. The work inside a phase is done on small **feature branches** made from the phase branch. `main` only receives a phase once the whole phase is tested and verified.
+Decided in [ADR 0008](../decisions/0008-phase-branches.md). Each step of [ANU_PLAN.md](../planning/ANU_PLAN.md) gets its own **phase branch**. The work inside a phase is done on small **feature branches** made from the phase branch. `main` only receives a phase once the whole phase is tested and verified.
 
 ```
 main   ●──────────────────────────────●───────────────────────────────●──▶
@@ -121,7 +121,7 @@ Then start the next change at step 1.
 When every row of the phase in [PROGRESS.md](../tracking/PROGRESS.md) is ✅:
 
 1. On the phase branch, run the full checks: `npm test`, `npm run build`, and `npx playwright test tests/smoke --repeat-each=4` (0 unexpected).
-2. Check the phase's preview link in the browser against the "Done when" line in [ROADMAP.md](../planning/ROADMAP.md). **The owner verifies it themselves.**
+2. Check the built app against the "Done when" line in [ANU_PLAN.md](../planning/ANU_PLAN.md). **The owner verifies it themselves.**
 3. Docs are up to date (the list in [AGENTS.md](../../AGENTS.md), "Keeping the docs current"). CHANGELOG's lines for the phase move from "Unreleased" to a new version heading. The full list is in [REVIEW_CHECKLIST.md](../rules/REVIEW_CHECKLIST.md), "Phase PR".
 4. Open **one PR: `phase/1-simulator` → `main`**, titled `Phase 1: Simulator v2`, with a summary of every feature PR in it.
 5. Merge with **Create a merge commit**, then tag the release:

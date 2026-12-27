@@ -1,0 +1,18 @@
+{
+  "name": "@anu/devices",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Real boards: ports, the serial monitor, uploading and the connection doctor",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@anu/build": "0.1.0",
+    "@anu/contract": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

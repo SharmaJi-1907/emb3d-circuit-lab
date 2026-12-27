@@ -2,13 +2,13 @@
 
 ## Reporting a problem
 
-If you find a security problem in CircuitLab (for example, a way to read someone else's projects, run code in another user's browser, or reach the admin panel), **please don't open a public issue**. Instead, report it privately through GitHub: **Security → Report a vulnerability** on this repository.
+If you find a security problem in Anu (for example, a project file that runs code or reads other files when it is opened), **please don't open a public issue**. Instead, report it privately through GitHub: **Security → Report a vulnerability** on this repository.
 
 Please include what you found, the steps to reproduce it, and what an attacker could do with it. You'll get a reply as soon as possible, and credit in the changelog if you want it.
 
 ## Supported versions
 
-Only the latest version on `main` (the live site) is supported. There are no older releases to patch.
+Only the newest version is supported. Anu has no release yet.
 
 ## How the project stays safe
 

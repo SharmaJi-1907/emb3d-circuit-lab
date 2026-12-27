@@ -3,7 +3,7 @@
 Copy everything in the box below into a **new AI chat** (Claude, Cursor, ChatGPT or any other) to continue the work where it stopped. Tools that read `AGENTS.md` by themselves (Claude Code, Cursor, Codex) only need the first line.
 
 ```
-You are joining the CircuitLab project (an open-source browser electronics lab; repo root has AGENTS.md).
+You are joining the Anu project (a free, offline desktop electronics lab; repo root has AGENTS.md).
 
 Before doing anything:
 1. Read AGENTS.md and follow it exactly (git: never run commands that change anything; give me the commands instead).

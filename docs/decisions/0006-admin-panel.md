@@ -1,6 +1,6 @@
 # 0006 — Admin panel: a separate page, guarded by the database
 
-- **Status:** Proposed (waiting for the owner's OK)
+- **Status:** Accepted (2026-09-19) **Replaced on 2026-12-26 by [ADR 0010](0010-anu-desktop-app.md).**
 - **Date:** 2026-09-18
 
 ## Context

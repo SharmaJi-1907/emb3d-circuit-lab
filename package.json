@@ -7,19 +7,38 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "anu": "npm run start -w @anu/desktop",
+    "anu:browser": "vite packages/ui",
+    "anu:package": "npm run package -w @anu/desktop",
     "lint": "eslint . --max-warnings 0",
-    "test": "npm run lint && npm run test:smoke",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run lint && npm run test:anu && npm run test:smoke",
+    "test:anu": "npm run typecheck && npm run test:unit && npm run test:window",
+    "test:unit": "vitest run",
+    "test:window": "playwright test -c packages/ui",
+    "test:desktop": "npm run build -w @anu/desktop && playwright test -c apps/desktop",
     "test:smoke": "playwright test tests/smoke",
     "test:report": "playwright show-report"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
+    "@types/node": "^22.20.8",
     "eslint": "^10.10.0",
+    "fast-check": "^5.0.1",
     "globals": "^17.12.0",
-    "vite": "^8.3.0"
+    "typescript": "^7.1.2",
+    "vite": "^8.3.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "three": "0.186.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
   }
 }

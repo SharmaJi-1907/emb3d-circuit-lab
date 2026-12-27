@@ -1,0 +1,59 @@
+{
+  "appId": "io.github.sharmaji_1907.Anu",
+  "productName": "Anu",
+  "copyright": "GPL-3.0-or-later",
+  "directories": {
+    "output": "release",
+    "buildResources": "resources"
+  },
+  "files": [
+    "dist/**",
+    "!dist/licences.txt",
+    "package.json",
+    "!node_modules/**"
+  ],
+  "extraResources": [
+    {
+      "from": "dist/licences.txt",
+      "to": "licences/packages.txt"
+    },
+    {
+      "from": "../../LICENSE",
+      "to": "LICENSE.txt"
+    },
+    {
+      "from": "../../packages/sim/vendor/bredbord",
+      "to": "licences/bredbord",
+      "filter": [
+        "LICENSE",
+        "*.md"
+      ]
+    }
+  ],
+  "npmRebuild": false,
+  "electronLanguages": [
+    "en-US"
+  ],
+  "electronFuses": {
+    "runAsNode": false,
+    "enableCookieEncryption": false,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "onlyLoadAppFromAsar": true,
+    "grantFileProtocolExtraPrivileges": false
+  },
+  "linux": {
+    "target": [
+      "deb",
+      "AppImage"
+    ],
+    "category": "Education",
+    "executableName": "anu",
+    "synopsis": "A free, offline electronics lab",
+    "icon": "resources/icon.png",
+    "maintainer": "Anu contributors <noreply@example.invalid>",
+    "syncDesktopName": true
+  },
+  "artifactName": "anu_${version}_${arch}.${ext}"
+}

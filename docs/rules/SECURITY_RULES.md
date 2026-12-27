@@ -1,8 +1,31 @@
 # Security rules
 
-How CircuitLab stays safe as it goes public. The repo is **public** (MIT), so anything committed can be read by anyone. How to report a problem is in [SECURITY.md](../../SECURITY.md).
+How Anu stays safe. The repo is **public**, so anything committed can be read by anyone. How to report a problem is in [SECURITY.md](../../SECURITY.md).
 
-## What we protect, and from what
+## Anu
+
+| What | Threat | Protection |
+|---|---|---|
+| The user's computer | A project file, or a fault in the window, running code or reading files | The window is sandboxed, without Node and without the network. It gets a ticket for a folder, never a path. A strict content policy. Unused Electron features are switched off in the installer |
+| The user's work | A crash, a full disk, another program changing the files | Safe saving, autosave in a separate place, a check for outside changes before every save |
+| A project from a stranger | Building it runs tools on this computer | Anu asks whether you trust it before the first build. A yes is for this folder and this project ID. The window says which project it has; until then a project that was just opened counts as a stranger's |
+| Real boards | A wrong or interrupted flash | Flashing is never stopped or restarted automatically. Permanent chip settings are never written (step 4) |
+| The owner | Leaked keys, surprise bills | No keys in the repo, no server, no service that asks for a card |
+
+Rules:
+
+1. Check everything that comes from a file, the clipboard or another process before using it, and limit its size.
+2. A message to the main process is accepted only from our own page.
+3. Nothing listens on a network port.
+4. Never put text from a user or a file through `innerHTML`.
+5. A new dependency needs a reason and a licence that fits GPL-3.0-or-later.
+6. **Never commit a secret.** If a key leaks, replace it at once, then clean up.
+
+## The old website plan
+
+_The rest of this page was written for the website with accounts and a server, which was dropped on 2026-12-26 ([ADR 0010](../decisions/0010-anu-desktop-app.md)). It is kept in case a server ever comes back._
+
+### What we protect, and from what
 
 | What | Threat | Protection |
 |---|---|---|
@@ -16,7 +39,7 @@ How CircuitLab stays safe as it goes public. The repo is **public** (MIT), so an
 | Students' data | Privacy law | Store as little as possible (country only, never IP or exact place); privacy policy before launch; check COPPA/GDPR before classrooms |
 | The database | Loss | A weekly backup (the free tier has none) and a tested restore |
 
-## Rules
+### Rules
 
 1. **Never commit a secret.** `.env` files are ignored. CI runs a secret scanner (gitleaks) from Phase 0. If a key leaks, **rotate it at once**, then clean up.
 2. **Every table gets Row Level Security** before it holds real data, and a test proving one user can't read another's rows.
@@ -28,6 +51,6 @@ How CircuitLab stays safe as it goes public. The repo is **public** (MIT), so an
 8. **AI:** treat everything a user types as untrusted, and don't give the model any tool that writes data.
 9. **Phone login** (if ever added): a CAPTCHA, one code per 60 s per number, an India-only allowlist and a daily cap.
 
-## Before each phase merges
+### Before each phase merges
 
 The security items in [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md) ("Phase PR" and "Deploy") are checked, and new risks go in [RISK_REGISTER.md](../planning/RISK_REGISTER.md).

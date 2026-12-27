@@ -1,0 +1,1 @@
+{"compiler_out":"","compiler_err":"","builder_result":null,"upload_result":{},"success":false,"error":"Error during build: Platform 'esp32:esp32' not found: platform not installed\nTry running `arduino-cli core install esp32:esp32`"}

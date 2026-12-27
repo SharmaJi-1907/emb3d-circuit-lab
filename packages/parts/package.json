@@ -1,0 +1,17 @@
+{
+  "name": "@anu/parts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Part definitions as data, each with its source",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@anu/contract": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "minReaderVersion": 1,
+  "parts": [
+    {"id":"p1","type":"battery","label":"V1","x":0,"y":0,"turn":0,"mirror":false,"props":{}},
+    {"id":"p2","type":"resistor","label":"R1","x":6,"y":-4,"turn":0,"mirror":false,"props":{"ohms":470}},
+    {"id":"p3","type":"led","label":"LED1","x":14,"y":-4,"turn":0,"mirror":false,"props":{}}
+  ],
+  "wires": [
+    {"id":"p4","a":{"part":"p1","pin":"plus"},"b":{"part":"p2","pin":"1"},"bends":[{"x":0,"y":-4}]},
+    {"id":"p5","a":{"part":"p2","pin":"2"},"b":{"part":"p3","pin":"a"},"bends":[]},
+    {"id":"p7","a":{"part":"p3","pin":"k"},"b":{"junction":"p6"},"bends":[]}
+  ],
+  "junctions": [
+    {"id":"p6","x":20,"y":0}
+  ],
+  "probes": [
+    {"id":"p8","channel":1,"at":{"part":"p3","pin":"a"}}
+  ]
+}

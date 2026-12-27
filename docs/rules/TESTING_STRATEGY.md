@@ -1,19 +1,46 @@
 # Testing strategy
 
-How CircuitLab is tested: what exists today, and what each roadmap phase adds.
+How Anu and the older website demo are tested.
 
 ## The rule for every change
 
-- `npm test` (lint + smoke tests) and `npm run build` pass.
+- `npm test` (lint, Anu's tests and the website's smoke tests) and `npm run build` pass.
 - A fix or feature adds or extends a test that **fails before the change and passes after it**, and the PR shows both results.
 - A refactor proves that nothing changed, with a before/after snapshot (data checksum, computed styles, public API, screen HTML).
 - Before merging anything that touches tests, run `npx playwright test tests/smoke --repeat-each=4` and expect **0 unexpected**. Don't pull, switch branches or edit files while it runs: Vite reloads the page, and tests fail with "Execution context was destroyed".
 - Results are reported honestly, failures included.
 
-## Today
+## Anu
 
 ```bash
-npm test              # lint, then smoke tests
+npm run test:anu      # types, unit tests, window tests
+npm run test:unit     # Vitest: packages/*/test and apps/*/test
+npm run test:window   # Playwright: packages/ui/e2e
+npm run test:desktop  # Playwright: the real desktop app, apps/desktop/e2e (needs a screen)
+```
+
+| Layer | What it proves |
+|---|---|
+| Types | The packages agree on the shared contract |
+| Document | Commands, undo, nets and files. Hundreds of random editing sessions are undone and redone, and must give the same circuits. Random damaged files must never crash it |
+| Disk | Safe saving, outside changes noticed, unsaved work kept apart |
+| Simulator | Each circuit against a formula or stored ngspice values, with the limit written down first. Currents add up to zero at every net |
+| Parts | Every part has pins on the grid, usable defaults and a source, and the simulator accepts it |
+| Window | A person's path in a real browser: place, wire, power on, edit, undo, save, recover, keyboard only, both themes, 1366×768 |
+| Virtual boards | Real compiled programs run on the virtual Uno: pins, analog input, PWM, interrupts, serial text, and stopping line by line |
+| Ask | Questions and their right answers, written down before the engine. Each mistake found later is added |
+| Desktop | Folders, saving, trust in projects and restarting the simulator; then the same in the real app |
+
+- **ngspice as the referee:** its largest time step is 1/1000 of the signal's period or less, and the number is checked again at half that step. A coarse step once gave a wrong reference value.
+- **Speed is measured by hand** before a release, not in the automatic tests, because shared computers are too uneven.
+- **The real arduino-cli** is used when it is there; otherwise those tests are skipped and say so. `ANU_TEST_ARDUINO_DATA=<folder>` names the board packs to use, and `ANU_TEST_NETWORK=1` also tries the real download.
+- **The programs the simulator tests run** (`packages/sim/test/programs`) are built once and kept. `build-debug.ts` in that folder builds the one for the debugger again; it needs `ANU_TEST_ARDUINO_DATA`.
+- **A window test must not look at a blinking LED at a steady pace:** it can look each time in the same half of the blink. Use uneven or short intervals.
+- A sample project from every released version stays in the tests, and must always open.
+
+## The website demo
+
+```bash
 npm run lint          # ESLint 10 (eslint.config.js)
 npm run test:smoke    # Playwright smoke tests (tests/smoke/)
 npm run test:report   # open the HTML report
@@ -56,19 +83,6 @@ npm run test:report   # open the HTML report
 - **Wait for conditions, not fixed times.** Use `expect.poll` or `expect(locator)` waits. Use `settle()` only to let pending timers fire.
 - **3D checks use model data, not pixels.** Use `modelSize()` and `waitForStableModel()` (built on `ThreeViewer.getModelBounds()`).
 
-## What each phase adds
-
-| Phase | New tests |
-|---|---|
-| 0 Foundations | **CI** runs lint, type check, build and the smoke tests on every PR (bundled Chromium, since CI has no Chrome). A test for the circuit format validator |
-| 1 Simulator v2 | **Unit tests** for the engine (Node test runner): each part model, RC charging, a diode, a 555, compared with hand calculations and **ngspice** (`eecircuit-engine`), with the tolerance written down. The results go in [EXPERIMENTS.md](../tracking/EXPERIMENTS.md) |
-| 2 Boards and 3D | Every board's pin count and positions match its skill spec; model size budget (under 1 MB) |
-| 3 Accounts | **Security tests** for Row Level Security: user A can't read, change or delete user B's private project (as a guest, as user B, as a normal user on admin data). Login and logout flows. `/admin` gives nothing to a non-admin |
-| 4 AI | Access check: not approved = refused, over the limit = refused, AI switched off = refused. Grounded answers cite a part |
-| 5 Microcontrollers | Blink on the simulated Uno toggles the pin at the right rate; the build service rejects oversized or bad code |
-| 6 Classrooms | Students can't see other classes; a join code only works for its class |
-| 8 Own AI model | An evaluation set with a score; a new model is only deployed if it scores higher ([EXPERIMENTS.md](../tracking/EXPERIMENTS.md)) |
-
 ## Before a phase merges into `main`
 
-Full `npm test`, `npm run build`, the `--repeat-each=4` run with 0 unexpected, and the owner's own check on the preview link. The whole list is in [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md).
+Full `npm test`, `npm run build`, the `--repeat-each=4` run with 0 unexpected, and the owner's own check of the built app. The whole list is in [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md).

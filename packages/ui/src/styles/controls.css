@@ -1,0 +1,293 @@
+/* Buttons, fields and text, the same everywhere. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--size) / 1.45 var(--font);
+}
+
+h2,
+h3,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h2 {
+  font-size: var(--size-big);
+  font-weight: 650;
+}
+
+h3 {
+  font-size: var(--size);
+  font-weight: 650;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.soft {
+  color: var(--text-soft);
+}
+
+/* Read aloud, not shown. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gap {
+  flex: 1;
+}
+
+.tool,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  white-space: nowrap;
+  transition: background var(--quick);
+}
+
+.tool:hover:not([aria-disabled='true']),
+.button:hover:not([aria-disabled='true']) {
+  background: var(--bg-hover);
+}
+
+.tool:active:not([aria-disabled='true']),
+.button:active:not([aria-disabled='true']) {
+  background: var(--bg-active);
+}
+
+.tool[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tool.tall {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 54px;
+  padding: 5px 8px;
+}
+
+.button {
+  border-color: var(--border-strong);
+  background: var(--bg-raised);
+}
+
+.button.small {
+  min-height: 30px;
+  padding: 2px 9px;
+}
+
+.button.small .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.button.bare {
+  padding: 2px 6px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.button.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+
+.button.main:hover {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+.button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.field {
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.field::placeholder {
+  color: var(--text-soft);
+  opacity: 1;
+}
+
+.field[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+select.field {
+  padding-right: 4px;
+  background: var(--bg-raised);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.inline .field {
+  color: var(--text);
+}
+
+.unit {
+  color: var(--text-soft);
+}
+
+.error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.search {
+  position: relative;
+}
+
+.search .icon {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  width: 18px;
+  height: 18px;
+  color: var(--text-soft);
+  pointer-events: none;
+}
+
+.search .field {
+  width: 100%;
+  padding-left: 32px;
+}
+
+.symbol {
+  flex: none;
+  width: 52px;
+  height: 40px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.13;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.symbol .full {
+  fill: currentColor;
+}
+
+.symbol-text {
+  fill: currentColor;
+  stroke: none;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-weight: 600;
+}
+
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
