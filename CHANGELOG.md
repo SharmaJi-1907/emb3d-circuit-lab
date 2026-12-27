@@ -5,8 +5,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+The product is now **Anu**, a desktop app (ADR 0010). CircuitLab, the website, stays as a demo.
+
 ### Added
-- ADR 0009: stay on vanilla JS and add JSDoc type checks (`checkJs`), run in CI.
+- **Anu, first working version** (not released yet, Linux): draw a circuit, switch it on, and see voltages, currents, glowing LEDs and warnings live. 30 parts, a two-channel oscilloscope, live editing, undo, search with `Ctrl+K`, examples, light and dark themes, and full use from the keyboard.
+- Projects are folders of readable files with version numbers. Saving cannot leave half a file, changes made by another program are noticed, and unsaved work is offered back after a crash.
+- The simulator runs in its own process and starts again by itself if it stops or hangs.
+- Tests for Anu: unit and random-editing tests (Vitest), circuits against formulas and ngspice, the window in a browser, and the real desktop app (`npm run test:desktop`).
+- **Building Arduino code** with arduino-cli, kept apart from the user's own Arduino folders: errors with line numbers and beginner hints, board packs, libraries, and a checked download of arduino-cli itself. Anu asks before it builds a project from somebody else.
+- **Real boards** (not yet tried with one): finding ports, a serial monitor, uploading as a separate step, and a connection doctor.
+- Projects hold code, as ordinary files in a folder `sketch`.
+- **A virtual Arduino Uno and Nano** in the circuit. They run real compiled programs: pins, analog inputs, PWM, interrupts, `millis()` and serial text, powered by USB, VIN or 5 V.
+- **The Code screen**: an editor with colours and suggestions, several files, Build and Run on the virtual board, mistakes explained in plain words with a click to the line, a serial monitor with a plotter, upload and a connection check for real boards, and board packs and libraries with their size shown before a download.
+- **Debug**, for programs on the virtual Uno and Nano: stop at a line, go on line by line, into a function and out of it, pause, and see the variables with what changed. The circuit stops with the program and shows the lights, voltages and currents of that moment.
+- **Pin names from the circuit**: Anu writes `pins.h` with a name for each part on the board (`LED1_PIN 9`), and brings it up to date with every build. It never changes a file the user wrote.
+- **The 3D Boards screen**: Arduino Uno R3, Nano and ESP32 DevKit V1 as 3D models built from data, every pin with what it can do, its limits, warnings and sources. With the board in the circuit it shows the live voltage and current of a pin and the board's lights, and marks the pin in the circuit. Without a 3D graphics system it shows a flat drawing. The ESP32 is information only.
+- **The Ask screen**: exact answers from Anu's own data, with the steps and the sources, and no AI model and no internet. It does sums (Ohm's law, LED resistor, divider, RC, 555, op-amp, colour code), knows the parts and boards, looks at the open circuit and explains the last build. When it has no data it says so.
+- Three Arduino examples, and a start page in three groups: Basics, Parts at work, With an Arduino.
+- Averages and RMS values and average power for meters, and eight new warnings, such as two circuits without a common ground, a voltmeter in series, a MOSFET gate that floats, a regulator the wrong way round and a board pin that gives too much current.
+- Seven more examples, so the ten circuits of a first electronics course are all there: a coil, a rectifier, a Zener diode, a transistor switch, an op-amp amplifier, a 555 blinker and a motor on a MOSFET. Each one is checked against a formula or ngspice.
+- A GitHub workflow that checks every pull request and builds the Linux installer. It has not run on GitHub yet.
+- `docs/planning/ANU_PLAN.md`, ADRs 0010 to 0015, and the GPL-3.0 `LICENSE`.
+- ADR 0009 (replaced by 0011 for Anu): stay on vanilla JS and add JSDoc type checks (`checkJs`), run in CI.
 - A professional docs structure (from the owner's AI-DEV-FRAMEWORK): `docs/context/` (PROJECT_CONTEXT, SESSION_LOG, RESUME_PROMPT, KNOWLEDGE_BASE, OBSERVATIONS), `docs/planning/` (ROADMAP, ARCHITECTURE, RISK_REGISTER), `docs/rules/` (CODING_STANDARDS, TESTING_STRATEGY, SECURITY_RULES, REVIEW_CHECKLIST), `docs/tracking/` (PROGRESS, BUGS, EXPERIMENTS), `docs/guides/` and `docs/archive/` (the finished FIX_PLAN).
 - `AGENTS.md`: one rulebook for every AI tool, loaded by `CLAUDE.md` and by `.cursor/rules/circuitlab.mdc`, with a start-and-end-of-session routine and a rule that docs are updated in the same PR as the work.
 - `SECURITY.md` (how to report a problem) and `CONTRIBUTING.md` at the root; the docs link test also checks `AGENTS.md`, `CONTRIBUTING.md` and `SECURITY.md`.

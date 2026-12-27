@@ -2,6 +2,24 @@
 
 Lessons learned while building CircuitLab: what went wrong, what worked, and what to do differently. Add one when something surprises you ([AGENTS.md](../../AGENTS.md)). Newest first.
 
+## 2026-12-27
+
+- **A compiled file remembers where it was made.** A small test program held the owner's home folder in its debug data, and this repository is public. Search the files to be committed for `/home/` first, the binary ones too (`grep -a`).
+- **Look at the screenshot, not only at the test.** The debugger's window test checked that the LED was lit and passed. The picture showed 0 A beside 100% brightness (D114).
+- **The referee can be wrong too.** A stored ngspice value was 1.8% off for a day, and the test still passed because its limit was 3%. Check a reference at half its time step before storing it, and look twice when our own result and the reference differ by more than the other circuits do.
+- **Do not guess what the other side knows.** The main process guessed which project the window had, from the calls to open and save. A failed open made the guess wrong, and a stranger's code was built without the question (D102). One extra message says it plainly.
+- **Do not look as often as the thing blinks.** Playwright looks once a second when it waits, and our LED blinks once a second, so a test could see "on" every time for 20 seconds. Look at an odd interval (`BLINKING` in the window tests).
+- **"Works offline" must be tested with old files.** Searching libraries worked right after the list was downloaded and failed an hour later (D94). The test uses a list that is three days old now.
+- **Give the tester the claims, not the code's story.** The third independent tester found five faults in a version whose own 650 tests all passed. Most were about what Anu *says*, not what it calculates.
+- **A test that fails now and then is worth an hour.** Two did. One was only a test measuring too early; the other had found a real fault: Anu ignored a click on the close button.
+
+- **A limit on real time fails on a busy computer.** Two simulator tests failed in 4 of 6 runs while other programs were working. The simulator was right; the tests measured one single worst moment. A test about time should measure a share or an average, and still fail when the code is broken (we broke it on purpose: 3.9 against a limit of 0.3).
+- **`command | tail` hides a failure.** The first installer build failed, but the exit code belonged to `tail`. Print the exit code of the command itself.
+- **An average can hide a wrong model.** The motor circuit's average current stayed within 3% even with a coil twice as big. Compare the lowest and highest values too.
+- **The same person writes the same mistake twice.** The Zener diode was wrong, and its test used the same wrong formula, so it passed. A test needs its number from the datasheet, not from the code.
+- **Test what surrounds the core.** Undo, files and the sandbox held up. Work was lost in the glue: a field still being typed in, a delete that failed, a dialog that was cancelled.
+- **A fresh reviewer finds what the builder does not.** The reviewers who had only the claims and the code found the supply limit and stopped-clock problems in the trial engine. The builder's own report did not mention them.
+
 ## 2026-09-18
 
 - **"All tests pass" doesn't mean "useful".** After the fix plan, every button worked and 220 tests passed, but the owner's own testing showed it was still a demo: a DC-only simulator, boards drawn as rectangles, box-built 3D. Stability and usefulness are different goals; the roadmap now has a "Done when" per phase that describes real use.

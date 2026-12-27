@@ -1,6 +1,6 @@
 # Progress
 
-Where every piece of work stands. **Update this file in the same PR as the work** ([AGENTS.md](../../AGENTS.md), "Keeping the docs current"). The rules for branches are in [GIT_WORKFLOW.md](../guides/GIT_WORKFLOW.md); what each row means and why is in [ROADMAP.md](../planning/ROADMAP.md).
+Where every piece of work stands. **Update this file in the same PR as the work** ([AGENTS.md](../../AGENTS.md), "Keeping the docs current"). The rules for branches are in [GIT_WORKFLOW.md](../guides/GIT_WORKFLOW.md); what each step means and why is in [ANU_PLAN.md](../planning/ANU_PLAN.md).
 
 Status: ⏳ not started · 🔄 in progress · ✅ merged
 
@@ -8,60 +8,48 @@ Status: ⏳ not started · 🔄 in progress · ✅ merged
 
 | | |
 |---|---|
-| Stage | **Phase 0 (Foundations)**: the owner accepted the roadmap and ADRs 0004–0009 on 2026-09-19 |
-| Waiting for | The owner to merge R0 into `phase/0-foundations` |
-| Next | R0a `chore/ci-github-actions` |
+| Stage | **Steps 0 to 3 of [ANU_PLAN.md](../planning/ANU_PLAN.md) are built, and the parts of steps 4 and 5 that need no real board and no AI model.** Nothing is committed or merged yet. The owner approved the plan on 2026-12-26 |
+| Branch | `chore/ci-github-actions`, by the owner's choice |
+| Next | See "Next" in [PROJECT_CONTEXT.md](../context/PROJECT_CONTEXT.md) |
 
-## Roadmap (phases and their rows)
+## Anu (steps and their rows)
 
-The work in [ROADMAP.md](../planning/ROADMAP.md), in order. Each phase has a **phase branch**. Each row is one feature branch, made from its phase branch, with one PR into it. A phase can gain rows when its work is split up further. No row starts until the decisions it depends on ([ADRs 0004–0009](../decisions/)) are accepted.
+The work in [ANU_PLAN.md](../planning/ANU_PLAN.md), in order. Each step has a phase branch ([ADR 0008](../decisions/0008-phase-branches.md)), and each row is one feature branch with one PR into it.
 
-| Phase | Phase branch | Merged into `main` as | Status |
+| Step | Phase branch | Release | Status |
 |---|---|---|---|
-| 0 Foundations | `phase/0-foundations` | `v0.1.0` | 🔄 |
-| 1 Simulator v2 | `phase/1-simulator` | `v0.2.0` | ⏳ |
-| 2 Boards and 3D | `phase/2-boards-3d` | `v0.3.0` | ⏳ |
-| 3 Accounts, admin v1, public beta | `phase/3-accounts-beta` | `v0.4.0` | ⏳ |
-| 4 AI and admin v2 | `phase/4-ai-admin` | `v0.5.0` | ⏳ |
-| 5 Microcontrollers | `phase/5-microcontrollers` | `v0.6.0` | ⏳ |
-| 6 Classrooms | `phase/6-classrooms` | `v0.7.0` | ⏳ |
-| 8 Own AI model | `phase/8-own-llm` | `v0.8.0` | ⏳ |
+| 0 Checks and skeleton | `phase/0-foundations` | — | 🔄 |
+| 1 Circuit lab | `phase/1-circuit-lab` | 0.1 | 🔄 |
+| 2 3D boards | `phase/2-boards` | 0.2 | 🔄 |
+| 3 Code lab | `phase/3-code-lab` | 0.3 | 🔄 |
+| 4 Real boards | `phase/4-real-boards` | 0.4 | 🔄 |
+| 5 AI | `phase/5-ai` | 0.5 | 🔄 |
+| 6 Windows | `phase/6-windows` | 0.6 | ⏳ |
 
-`v1.0.0` is for when the owner calls it finished for the public.
+| # | What | Step | Status |
+|---|---|---|---|
+| A0a | Decisions (ADRs 0010–0015), plan and licence | 0 | 🔄 |
+| A0b | `packages/contract` and `packages/document`: shared types, commands, undo, nets, project files, safe saving | 0 | 🔄 |
+| A0c | `packages/sim`: the engine behind our own interface, checked against ngspice and formulas | 0 | 🔄 |
+| A0d | `packages/parts`: part definitions as data, each with its source | 0–1 | 🔄 |
+| A0e | `packages/ui`: window, navigation, circuit canvas, inspector, oscilloscope | 0–1 | 🔄 |
+| A0f | `apps/desktop`: Electron, the simulator process, saving, Linux installer | 0 | 🔄 |
+| A0g | CI on GitHub: lint, types, tests and the Linux installer on every PR. Written, never run | 0 | 🔄 |
+| A1a | The ten lab circuits as tests and as examples | 1 | 🔄 |
+| A1b | A virtual Uno with a plain editor: build a sketch and run it in the circuit | 1 | 🔄 |
+| A2a | `packages/boards`: Uno, Nano and ESP32 DevKit as data, each pin with its source | 2 | 🔄 |
+| A2b | The 3D Boards screen, with live pins | 2 | 🔄 |
+| A2c | Programs on the virtual ESP32. The trial with Espressif's emulator worked; joining it to our circuit is not started | 2 | ⏳ |
+| A3a | Code screen, serial monitor, plotter, board packs and libraries | 3 | 🔄 |
+| A3b | `pins.h`: names for the pins, written from the circuit | 3 | 🔄 |
+| A3c | A debugger for programs on the virtual Uno and Nano | 3 | 🔄 |
+| A4a | Ports, uploading and the connection doctor. Can only be proved with a real board | 4 | 🔄 |
+| A5a | The AI's data layer and the Ask screen: exact answers with their sources, no model | 5 | 🔄 |
+| A5b | Our own small model, compared with the untrained one. Needs training on Kaggle by the owner | 5 | ⏳ |
 
-The feature rows:
+## The website roadmap (replaced)
 
-| # | Branch | Phase | What | Status |
-|---|---|---|---|---|
-| R0 | `docs/accept-roadmap-adrs` | 0 | Mark ADRs 0004–0008 "Accepted", add ADR 0009 (the first PR into `phase/0-foundations`) | 🔄 |
-| R0a | `chore/ci-github-actions` | 0 | CI: lint, build and Playwright on every PR (bundled Chromium); protect `main` | ⏳ |
-| R0b | `chore/deploy-cloudflare` | 0 | Deploy to Cloudflare, a preview link per PR, security headers | ⏳ |
-| R0c | `refactor/no-inline-handlers` | 0 | Replace inline `onclick` handlers with `addEventListener`, so the CSP needs no `unsafe-inline` | ⏳ |
-| R0d | `chore/type-checks` | 0 | JSDoc + `checkJs` on data and services, run in CI | ⏳ |
-| R0e | `feat/circuit-format` | 0 | One `diagram.json`-style circuit format with a validator; old saved projects converted | ⏳ |
-| R0f | `chore/sentry` | 0 | Error tracking | ⏳ |
-| R0g | `chore/mit-licence` | 0 | MIT `LICENSE` file and the `license` field in `package.json` | ⏳ |
-| R1a | `feat/sim-engine-worker` | 1 | Time-step engine in a Web Worker, unit-tested against ngspice ([ADR 0005](../decisions/0005-simulator-engine.md)) | ⏳ |
-| R1b | `feat/sim-editor` | 1 | Breadboard, select/move/rotate/delete parts and wires, properties panel, undo/redo | ⏳ |
-| R1c | `feat/sim-probes` | 1 | Probes and scope channels as parts, live current dots | ⏳ |
-| R1d | `feat/sim-parts` | 1 | Potentiometer, button, inductor, transistors, op-amp, signal generator, 555, logic gates | ⏳ |
-| R2a | `feat/board-models-glb` | 2 | Board models from the `pcb-board-3d-model` skill, compressed, pins from the spec | ⏳ |
-| R2b | `feat/board-explorer-real` | 2 | Board Explorer on the real artwork, pin panel with sources | ⏳ |
-| R3a | `feat/auth-supabase` | 3 | Google and email login (no temporary emails), profiles with roles, Row Level Security with tests ([ADR 0004](../decisions/0004-backend-and-hosting.md)) | ⏳ |
-| R3b | `feat/cloud-projects` | 3 | Projects in the cloud, sharing, fork, import local projects, backups | ⏳ |
-| R3c | `feat/admin-v1` | 3 | Admin panel v1 ([ADR 0006](../decisions/0006-admin-panel.md)) | ⏳ |
-| R3d | `feat/landing-and-legal` | 3 | Landing, help, privacy and terms pages: **public beta** | ⏳ |
-| R4a | `feat/ai-access-requests` | 4 | "Request access" for AI, approved by the admin ([ADR 0007](../decisions/0007-ai-assistant.md)) | ⏳ |
-| R4b | `feat/ai-proxy` | 4 | The AI server function: access check, limits, grounded answers, model behind a switch | ⏳ |
-| R4c | `feat/admin-v2` | 4 | Service health, AI usage and switch, announcements | ⏳ |
-| R5a | `feat/mcu-avr8js` | 5 | Code editor, build service, the Uno running in the worker | ⏳ |
-| R5b | `feat/mcu-rp2040js` | 5 | Raspberry Pi Pico | ⏳ |
-| R6a | `feat/classrooms` | 6 | Classes, join codes, assignments | ⏳ |
-| R8a | `feat/own-llm-server` | 8 | Our own open model on a server behind the AI function | ⏳ |
-| R8b | `test/ai-eval-set` | 8 | Checked electronics questions to score the model | ⏳ |
-| R8c | `feat/llm-fine-tune` | 8 | LoRA fine-tune, deployed only if it beats R8b | ⏳ |
-
-**What changes from Phase 0 on:** every PR runs the tests in CI and gets a preview link. A PR is merged only when CI is green and the preview works. The phase branch also gets its own preview link, which is where a whole phase is checked before it goes to `main`. Secrets go into GitHub and Cloudflare secret settings, never into the repo.
+The rows R0a to R8c of the old [ROADMAP.md](../planning/ROADMAP.md) are dropped, except R0 (merged) and the CI row, which is now A0g.
 
 ## History: the fix plan (#0–#32, finished)
 
