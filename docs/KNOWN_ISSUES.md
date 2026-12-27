@@ -67,4 +67,4 @@ Problems we know about and have not fixed yet. If you find a new one, please [op
 |---|---|---|
 | E31 | 🟡 | `npm audit` reports problems in development tools, two of them critical. The worst two affect Windows only |
 | E34 | 🟡 | ESLint checks JavaScript only. The TypeScript code is checked by the compiler |
-| E40 | 🟡 | A few window and desktop tests can fail on a very busy computer, because a virtual board has to keep up with real time |
+| E40 | 🟡 | A few tests that depend on speed can fail on a very busy computer. Run them again alone |
