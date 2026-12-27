@@ -70,7 +70,7 @@ Each board says what Anu can do with it: **Runs programs**, **Wiring only** (it 
 
 ## A real board
 
-> These steps have not been tried with a real board yet. If something goes wrong, please report it.
+> These steps have not been tried with a real board yet. If something goes wrong, please [open an issue](https://github.com/SharmaJi-1907/emb3d-circuit-lab/issues/new/choose).
 
 1. Plug the board in. Choose the board and its port at the top of **Code**.
 2. **Upload** (`Ctrl+U`) puts the program on it. Do not unplug it meanwhile.
@@ -105,4 +105,6 @@ When you build a project that somebody else made, Anu asks whether you trust the
 - Keep two boards with different programs in one project.
 - Show a circuit on perfboard, or on a small breadboard.
 - Run very fast switching (PWM of 20 kHz and more) at full speed. It says so, and the values stay right.
-- Run on Windows. Some of the work for it is done, but nobody has tried it.
+- Run on Windows. It is planned.
+
+Known problems are in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), and plans in the [roadmap](../ROADMAP.md).

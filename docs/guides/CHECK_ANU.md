@@ -1,10 +1,10 @@
-# Check Anu yourself
+# Check Anu by hand
 
-A list to go through by hand, for the owner and for testers. The numbers were read from the running app on 2026-12-27. The whole list takes about 45 minutes; parts 1 to 4 take about 20.
+A checklist for testers and contributors, with the values you should see. The whole list takes about 45 minutes, and parts 1 to 4 about 25.
 
 **Start:** `npm run anu` in the project folder, or open the AppImage. How to use each screen is in [USING_ANU.md](USING_ANU.md).
 
-**Found something wrong?** Write down the example or part, what you did, what you expected and what you saw. A screenshot helps. It goes into [BUGS.md](../tracking/BUGS.md).
+**Found something wrong?** Write down the example or part, what you did, what you expected and what you saw. A screenshot helps. Then [open an issue](https://github.com/SharmaJi-1907/emb3d-circuit-lab/issues/new/choose).
 
 ## 1. Circuits (5 minutes)
 
@@ -48,7 +48,7 @@ The first Arduino program needs the internet once, for the build tools and the b
 
 ## 6. A real board (when you have one)
 
-> Nobody has done this yet, so this part matters most. Use a board that you could spare.
+> This part has not been tested yet, so your result is very welcome. Use a board that you could spare.
 
 - [ ] Plug in an Uno or a Nano with nothing wired to it. Its port appears at the top of **Code**.
 - [ ] If not, **Check** says why, and what to do.
@@ -58,4 +58,4 @@ The first Arduino program needs the internet once, for the build tools and the b
 
 ## Known limits
 
-These are not mistakes: no Rust, no perfboard, only MicroPython on the virtual ESP32, and 17 boards that run no program. The known bugs are in [BUGS.md](../tracking/BUGS.md).
+These are not mistakes: no Rust, no perfboard, only MicroPython on the virtual ESP32, and boards marked "Wiring only" run no program. Known problems are in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md).
