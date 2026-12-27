@@ -16,6 +16,29 @@ Entry format:
 
 ---
 
+## 2026-12-27 — The redesign: a 3D breadboard, 142 parts, 23 boards, more languages
+
+- **Tool / who:** Claude Code (Opus 5.6) as the lead of several agent teams (building, checking, testing), for the owner. The owner had tried Anu and said: it does not look professional, there are too few parts and boards, and circuits are flat. They asked for all of it by midnight.
+- **Branch:** `feat/new-design`. Built in a working copy outside the repo, then copied in, committed and pushed. The owner gave the AI permission for git on this branch only; merging into `main` stays with the owner.
+- **Done:**
+  1. A new design for the whole window, a new Library, and a Learn screen with 28 examples (A2g).
+  2. The circuit on a 3D breadboard, beside the schematic (A2d). It is worked out from the schematic, so the wiring is the same.
+  3. 142 parts (before: 32) and 23 boards (before: 3), each with pins, limits, facts and sources, and a 3D model built from data (A2e). No PDFs: our own open data.
+  4. Programs on a virtual Pico, Mega and ESP32, beside the Uno and Nano (A2f). The ESP32 runs MicroPython only.
+  5. C, C++, assembly and MicroPython; tools to flash Arduino, Pico and ESP boards (A3d, A4b). **Never tried with a real board.** Rust (A3e) is not there: the owner asked for it, but it needs a large tool set of its own.
+  6. Three independent testers: the breadboard's wiring, the parts' pins and values, and safety. What they found is fixed or in [BUGS.md](../tracking/BUGS.md).
+  7. The shared contract grew ([ADR 0017](../decisions/0017-3d-bench-parts-and-languages.md)); the owner still has to review it.
+- **Tests run and results:**
+  - Lint 0 warnings, types clean. Unit tests: 5,048 passed with the real compilers for the Uno and the Pico; 1 skipped (a real download).
+  - Window tests: 135 of 135, and then three times more: 405 of 405. Desktop tests: all 20 have passed on the final code. The one that wants real-time speed failed twice while the computer was busy (0.70 of real time at a load of 28) and passed alone (E40).
+  - Tests were given more time to wait for something (30 s for a test, 10 s for an event), because the computer was busy with other work. No check and no speed limit was loosened. One limit counts processor time now in place of clock time.
+  - An independent checker found no wrong wiring on the 3D breadboard: 28 examples and 1,200 random circuits ([EXPERIMENTS.md](../tracking/EXPERIMENTS.md)).
+  - After copying into the repo, on a calm computer: 5,048 unit tests, 141 of 141 window tests and 20 of 20 desktop tests passed again (the 6 extra ones only take pictures).
+  - Installers: `.deb` 103 MB, AppImage 128 MB. The AppImage was started, and three examples were run in it with the real simulator (Uno with a shift register, Uno with a distance sensor, Pico with MicroPython). **The `.deb` was not installed.**
+  - Website: 213 of 220 passed. The 7 others, all in its 3D viewer, ran out of time on the busy computer and passed when run again one at a time. No file of the website was changed.
+- **Left open:** no real board and no Windows computer was used; 17 boards feed a circuit but run no program; there is no perfboard; Rust; the open bugs D118 to D132 and E40; comparing the simulation with a real board.
+- **Next step:** the owner goes through [CHECK_ANU.md](../guides/CHECK_ANU.md), reviews what [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) lists, decides about the three licences there, and merges.
+
 ## 2026-12-27 — The full version: virtual boards, code lab, debugger, 3D boards and Ask
 
 - **Tool / who:** Claude Code (Opus 5.6) as the lead, with Fable agents, for the owner. The owner asked for the full version to be built today, with the common boards first.

@@ -4,6 +4,14 @@ Lessons learned while building CircuitLab: what went wrong, what worked, and wha
 
 ## 2026-12-27
 
+- **A picture can lie as well as a test.** The first picture of the 3D breadboard looked right, and its wires were made up. The builder said so when asked how it worked. Ask "what is this made from?" before telling anyone that it works.
+- **"Same wiring" is not "can be built".** The breadboard joined the right pins from the start, but some wires went under a big board, where no hand can plug them in. Only a tester who thought about real hands found it.
+- **Write the checker twice.** The second tester wrote a wiring checker without reading the first one, and proved it with 471 wiring faults made on purpose. That is why "no wrong wiring" can be believed.
+- **Do not run tests while others edit.** Five circuit tests failed with wrong values because the tests themselves were half written. It cost an hour to prove that the simulator was right.
+- **One Run.** Every part of "Run" worked, and a beginner would still have thought Anu was broken: the green button did not start the program. Nobody saw it until somebody used the examples like a user.
+- **Look at the real app on a real screen.** The test browser hides scrollbars, so nobody saw that "Potentiometer" lost its last letter in the desktop app. One picture of the packaged app showed it at once (D138).
+- **Random tests must be awaited.** Since fast-check 5, `fc.assert` answers later. Without `await` the test is marked as passed and the failure appears elsewhere (E39).
+
 - **A compiled file remembers where it was made.** A small test program held the owner's home folder in its debug data, and this repository is public. Search the files to be committed for `/home/` first, the binary ones too (`grep -a`).
 - **Look at the screenshot, not only at the test.** The debugger's window test checked that the LED was lit and passed. The picture showed 0 A beside 100% brightness (D114).
 - **The referee can be wrong too.** A stored ngspice value was 1.8% off for a day, and the test still passed because its limit was 3%. Check a reference at half its time step before storing it, and look twice when our own result and the reference differ by more than the other circuits do.

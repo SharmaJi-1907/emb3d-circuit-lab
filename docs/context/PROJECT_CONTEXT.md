@@ -7,16 +7,16 @@
 | | |
 |---|---|
 | Updated | 2026-12-27 |
-| Stage | **Anu works from end to end on Linux, and waits for the owner's review.** Circuit lab, 3D boards, code lab with a virtual Uno and Nano, debugger, Ask screen, and tools for real boards. The owner approved [ANU_PLAN.md](../planning/ANU_PLAN.md) on 2026-12-26 and asked for the whole system on 2026-12-27 |
+| Stage | **The redesigned Anu works on Linux, and waits for the owner's review.** A new window, the circuit on a 3D breadboard, 142 parts, 23 boards, five virtual boards that run programs, C, C++, assembly and MicroPython. The owner asked for this on 2026-12-27 after trying the first version |
 | Version | `0.1.0` for Anu, not released. `1.0.0` in the root `package.json` is the finished website demo |
-| Branch | `chore/ci-github-actions`, from `phase/0-foundations`, by the owner's choice |
-| Committed | Nothing of Anu yet. R0 is merged into `phase/0-foundations` (PR #51) |
+| Branch | `feat/new-design` |
+| Committed | The first version of Anu is in `main` (PR #52). The redesign is on `feat/new-design`, for a pull request into `main`, because `phase/0-foundations` is behind it |
 | Tests | See the newest entry in [SESSION_LOG.md](SESSION_LOG.md) |
-| Last done | Virtual boards, code screen, debugger, 3D boards, Ask, real-board tools, and two independent tests with their fixes |
-| Next | The owner tries Anu (`npm run anu`, [USING_ANU.md](../guides/USING_ANU.md)), reviews what is listed below, and commits. Then the rows still ⏳ in [PROGRESS.md](../tracking/PROGRESS.md) |
-| For the owner to review | The contract ([ADR 0016](../decisions/0016-contract-for-code-and-boards.md)), the rule for trusting a project ([SECURITY_RULES.md](../rules/SECURITY_RULES.md)), uploading, and the download of arduino-cli |
-| Not proven or not built | No real board was ever connected. Programs do not run on the virtual ESP32. Comparing the simulation with a real board is not built. There is no AI model of our own. Windows is not started. The GitHub workflow has never run |
-| Blockers | To prove step 4: a real ESP32 DevKit, and an Uno or Nano to borrow. For our own model: training on Kaggle by the owner |
+| Last done | The redesign, the 3D breadboard, the parts and boards, the languages, and three independent tests with their fixes |
+| Next | The owner checks Anu with [CHECK_ANU.md](../guides/CHECK_ANU.md), reviews what is listed below, and merges the pull request. Then a first test with a real board, and the rows still ⏳ in [PROGRESS.md](../tracking/PROGRESS.md) |
+| For the owner to review | The contract and the project files, which can hold two new things, `bench` and `made` ([ADR 0017](../decisions/0017-3d-bench-parts-and-languages.md)); flashing and the rule for trusting a project ([SECURITY_RULES.md](../rules/SECURITY_RULES.md)); the licences of three pieces: `esp-flasher-stub`, `pako` and the start-up program inside the Raspberry Pi Pico ([RISK_REGISTER.md](../planning/RISK_REGISTER.md)) |
+| Not proven or not built | No real board was ever connected. Windows was never tried. Rust is not there. The virtual ESP32 runs MicroPython only. 17 boards run no program. There is no perfboard. Comparing the simulation with a real board is not built. There is no AI model of our own |
+| Blockers | To prove uploading and step 4: a real ESP32 DevKit, and an Uno or Nano to borrow. For our own model: training on Kaggle by the owner |
 
 ## The project in one paragraph
 
@@ -32,6 +32,7 @@ Anu is a free, offline, open-source (GPL-3.0-or-later) desktop electronics lab, 
 | arduino-cli builds and flashes the code (from row A1b on) | [ADR 0013](../decisions/0013-arduino-cli.md) |
 | A project is a folder of plain files | [ADR 0014](../decisions/0014-project-format.md) |
 | The AI runs on the user's computer | [ADR 0015](../decisions/0015-local-ai.md) |
+| The 3D breadboard is worked out from the schematic; own open part data in place of PDFs; more languages | [ADR 0017](../decisions/0017-3d-bench-parts-and-languages.md) |
 | Phase branches: features → phase branch → `main` when verified | [ADR 0008](../decisions/0008-phase-branches.md) |
 
 ## Files to look at first

@@ -8,8 +8,8 @@ Status: ⏳ not started · 🔄 in progress · ✅ merged
 
 | | |
 |---|---|
-| Stage | **Steps 0 to 3 of [ANU_PLAN.md](../planning/ANU_PLAN.md) are built, and the parts of steps 4 and 5 that need no real board and no AI model.** Nothing is committed or merged yet. The owner approved the plan on 2026-12-26 |
-| Branch | `chore/ci-github-actions`, by the owner's choice |
+| Stage | **Steps 0 to 3 of [ANU_PLAN.md](../planning/ANU_PLAN.md) are built, and the parts of steps 4 and 5 that need no real board and no AI model.** The first version is on `main` (PR #52). The second, with the new design, is on `feat/new-design` |
+| Branch | `feat/new-design`. `phase/0-foundations` is behind `main`, because PR #52 went to `main` directly |
 | Next | See "Next" in [PROJECT_CONTEXT.md](../context/PROJECT_CONTEXT.md) |
 
 ## Anu (steps and their rows)
@@ -39,10 +39,17 @@ The work in [ANU_PLAN.md](../planning/ANU_PLAN.md), in order. Each step has a ph
 | A1b | A virtual Uno with a plain editor: build a sketch and run it in the circuit | 1 | 🔄 |
 | A2a | `packages/boards`: Uno, Nano and ESP32 DevKit as data, each pin with its source | 2 | 🔄 |
 | A2b | The 3D Boards screen, with live pins | 2 | 🔄 |
-| A2c | Programs on the virtual ESP32. The trial with Espressif's emulator worked; joining it to our circuit is not started | 2 | ⏳ |
+| A2c | Arduino C++ programs on the virtual ESP32. MicroPython works since A2f | 2 | ⏳ |
+| A2d | The 3D breadboard: the same circuit, placed and wired by Anu | 2 | 🔄 |
+| A2e | 20 more boards, and 110 more parts with 3D models, pins and facts | 1–2 | 🔄 |
+| A2f | Programs on the virtual Pico (MicroPython, C++), Mega, and ESP32 (MicroPython) | 2 | 🔄 |
+| A2g | The new design, the Library and the Learn screen | 1–2 | 🔄 |
 | A3a | Code screen, serial monitor, plotter, board packs and libraries | 3 | 🔄 |
 | A3b | `pins.h`: names for the pins, written from the circuit | 3 | 🔄 |
 | A3c | A debugger for programs on the virtual Uno and Nano | 3 | 🔄 |
+| A3d | C, C++, assembly and MicroPython projects | 3 | 🔄 |
+| A3e | Rust | 3 | ⏳ |
+| A4b | Writing MicroPython to a board. Never tried with a real board | 4 | 🔄 |
 | A4a | Ports, uploading and the connection doctor. Can only be proved with a real board | 4 | 🔄 |
 | A5a | The AI's data layer and the Ask screen: exact answers with their sources, no model | 5 | 🔄 |
 | A5b | Our own small model, compared with the untrained one. Needs training on Kaggle by the owner | 5 | ⏳ |

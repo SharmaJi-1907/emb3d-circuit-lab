@@ -25,6 +25,31 @@ Entry format:
 
 ## Results
 
+### 2026-12-27 — are the new virtual boards fast enough?
+
+- **Question:** can a virtual Uno keep up with real time, now that sensors, displays and more boards are built in?
+- **How it was measured:** processor time for each second in the circuit, over 3 seconds after a warm-up. The computer was very busy with other work (load about 35 on 8 cores), so a calm one is faster.
+- **Result:** a knob that dims an LED 0.48 s, blink 0.28 s, PWM 0.24 s. The limit is 1 s.
+- **Learned:** the desktop test that wants 0.95 of real time got 0.70 at a load of 28 and passed at a load of 20 (E40). The simulator is not the cause; it did not get enough of the processor.
+
+### 2026-12-27 — is the 3D breadboard wired like the schematic?
+
+- **Question:** when Anu places parts and wires on the breadboard by itself, is the result always the same circuit?
+- **Setup:** an independent checker, written by an agent that did not write the breadboard. It knows only how a real breadboard is joined inside, follows every hole and wire, and compares the result with the schematic. It uses the same outlines of the 3D models as the app.
+- **How it was measured:** the 28 examples, every part alone in three ways, and random circuits of up to 60 parts, some with parts moved by hand.
+- **Result:**
+
+| Check | Result |
+|---|---|
+| Wrong or missing joins that nobody is told about | 0 in the 28 examples, 0 in 1,200 random circuits on the final code (3,900 on an earlier one) |
+| Parts that moved after saving and opening | 0 of 679 |
+| 3D bodies inside each other | 0 in 1,200 circuits. Without the real outlines it was 203 |
+| Wires that start under a part | 120 of 4,914. Anu says to plug them in first (D129) |
+| Time to lay out, on a busy computer | half of them under 9 ms, 95% under 103 ms, the slowest 2.0 s (47 parts, 8 breadboards) |
+
+- **Limits:** the power rails are taken as unbroken from end to end. On a breadboard with rails that are split in the middle, 3 of the 28 examples would need an extra wire. Nobody has built one of them on a real breadboard from the picture yet.
+- **Decision:** the breadboard is always worked out from the schematic, never the other way round ([ADR 0017](../decisions/0017-3d-bench-parts-and-languages.md)).
+
 ### 2026-12-27 — start time and memory of the desktop app (check B)
 
 - **Question:** does the app stay inside the plan's limits: 3 s to start, 600 MB when idle?

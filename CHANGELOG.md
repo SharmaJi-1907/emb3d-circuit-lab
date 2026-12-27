@@ -8,6 +8,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The product is now **Anu**, a desktop app (ADR 0010). CircuitLab, the website, stays as a demo.
 
 ### Added
+- **A new design for the whole window:** one big Run button, a menu at the side (Design, Library, Code, Learn, Ask), a parts list with 3D pictures, a card for the picked part with its values, pins and data sheet, and a drawer for the oscilloscope, serial monitor and warnings. Dark and light.
+- **The circuit on a 3D breadboard**, beside the schematic or alone. Anu places the parts and the wires by itself, and the wiring is always the same as in the schematic. LEDs glow, displays show and motors turn. Parts can be moved to other holes. A circuit that does not fit says so. Circuits with more than 200 parts are shown in the schematic only.
+- **142 parts, up from 32:** logic chips, op-amps, regulators, transistors, diodes, switches, batteries, 7-segment displays, LCD and OLED screens, colour LEDs, sensors for distance, temperature, damp, light and movement, servo, stepper, relay and motor drivers, buzzer and speaker. They work in the simulator.
+- **23 boards, up from 3:** Arduino, Raspberry Pi Pico, ESP32, ESP8266, STM32, Teensy and micro:bit. Each has its pins, limits, warnings and sources. 17 of them can feed a circuit but run no program ("wiring only").
+- **The Library** (before: 3D Boards): every board, chip and part in 3D, with a pin drawing, a pin table, limits, symbol, logic table and sources.
+- **Programs on a virtual Raspberry Pi Pico, Arduino Mega and ESP32.** The Pico and the ESP32 run MicroPython without any download. A mistake in Python shows its file and line.
+- **More languages:** C, C++ and assembly for Arduino boards, and MicroPython. See [USING_ANU.md](docs/guides/USING_ANU.md) for what works with which board.
+- **The Learn screen:** 28 examples in groups, 13 of them new, each with something to try. A welcome page and a short tour.
+- `docs/guides/CHECK_ANU.md`: a list to check Anu by hand, with the values you should see.
+- **One Run:** the green button, `P` and `F5` build and start the program of the board together with the circuit, from every screen. Stop stops both.
+- The card of a picked part never covers that part, and lets the pointer through while you draw.
+- Anu asks in its own dialog before a board is erased, and asks again when a board pack turns out to be much bigger than shown.
+- New warnings, among them: 5 V on a pin that takes 3.3 V, too much current through a transistor or logic chip, a relay or motor without its diode, a board that restarts because its supply is too weak, a relay module wired the wrong way.
+- Sound for buzzers and the speaker, off at first.
 - **Anu, first working version** (not released yet, Linux): draw a circuit, switch it on, and see voltages, currents, glowing LEDs and warnings live. 30 parts, a two-channel oscilloscope, live editing, undo, search with `Ctrl+K`, examples, light and dark themes, and full use from the keyboard.
 - Projects are folders of readable files with version numbers. Saving cannot leave half a file, changes made by another program are noticed, and unsaved work is offered back after a crash.
 - The simulator runs in its own process and starts again by itself if it stops or hangs.

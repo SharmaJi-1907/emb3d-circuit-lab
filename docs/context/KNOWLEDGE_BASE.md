@@ -54,6 +54,31 @@ The data goes into `packages/boards`, with every source. No real board was measu
   - The Uno's datasheet table prints "A4/SD4" where the board says SDA.
   - KiCad's Uno footprint is mirrored.
 
+## Languages and flashing, board by board (checked 2026-12-27)
+
+What arduino-cli can build, and how big each pack is to download:
+
+| Boards | Pack | Download | Needs |
+|---|---|---|---|
+| Uno, Nano, Mega, Leonardo, Micro, Pro Mini | `arduino:avr` | 49 MB | — |
+| Raspberry Pi Pico | `arduino:mbed_rp2040` | 113 MB | — |
+| ESP8266 (NodeMCU, D1 mini) | `esp8266:esp8266` | 114 MB | `python3` on Linux |
+| STM32 (Blue Pill, Black Pill, Nucleo) | `STMicroelectronics:stm32` | about 370 MB | An ST-Link for the Blue Pill; the Black Pill can also use USB (DFU) |
+| ESP32, S3, C3 | `esp32:esp32` | about 1.8 GB | `python3` on Linux. A pack for one chip is much smaller, see [EXPERIMENTS.md](../tracking/EXPERIMENTS.md) |
+
+- **C and assembly** (`.c`, `.S`) are built by the same tools, beside a `.ino` file.
+- **MicroPython 1.29** exists for the ESP32, S3, C3, ESP8266, Pico, Pico 2 and the STM32F401 and F411 ([downloads](https://micropython.org/download/)). There is none for AVR boards or the Blue Pill: their memory is too small. Programs are sent over the serial port ("raw REPL", [described here](https://docs.micropython.org/en/latest/reference/repl.html)), so no other tool is needed.
+- **Flashing an ESP** without Python: [esptool-js](https://github.com/espressif/esptool-js) (Apache-2.0). **Flashing a Pico:** copy a UF2 file to the drive it shows when its button is held.
+- **Rust** needs its own compiler: about 127 MB, plus 13 to 14 MB for each kind of chip (Pico, STM32, ESP32-C3). The ESP32 and S3 need a changed compiler (about 367 MB, [espup](https://github.com/esp-rs/espup)). AVR needs a fixed "nightly" version. Support for the ESP8266 has ended.
+- Sizes were read from the pack lists and download pages. Of these packs, only `arduino:avr` and the trimmed ESP32 pack were installed and tried here.
+
+## Virtual chips and 3D breadboards others have made (checked 2026-12-27)
+
+- **Bredbord** (MIT), whose engine Anu already uses, also has a 3D breadboard, about 25 sensors, displays and motors, and a virtual Pico and ESP32. Anu took over the modules and boards, with the changes listed in its [README](../../packages/sim/vendor/bredbord/README.md).
+- **Pico:** [rp2040-wasm](https://www.npmjs.com/package/rp2040-wasm) (MIT), and [rp2040js](https://github.com/wokwi/rp2040js) (MIT). The chip's boot ROM is a separate file: BSD-3-Clause, except its floating-point part, which its author gives under GPL version 2.
+- **STM32:** no free virtual chip that we have tested. Renode is still the plan.
+- **The site the owner heard of ("Okra")** was not found. The closest are OhmYard (GPL-3.0, a 3D workbench) and Tinkered (tinkered.ai, a 3D breadboard, not open source).
+
 ## How online simulators work (checked 2026-09-18)
 
 - **Wokwi** ([docs](https://docs.wokwi.com/)):
