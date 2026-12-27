@@ -1,9 +1,10 @@
-# Runs on every pull request, free for public repositories.
+# Runs on every pull request and on every push to main.
 name: CI
 on:
   pull_request:
   push:
-    branches: [main, 'phase/**']
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -12,7 +13,7 @@ concurrency:
 
 jobs:
   anu:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,15 +30,23 @@ jobs:
       # The window is designed for Noto Sans, and its tests measure letters. The runner already has Google Chrome.
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-core
       - run: npm run test:window
+      # The pictures of a failed test, to see what went wrong.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-test-results
+          path: packages/ui/test-results
+          retention-days: 7
       - run: npm run anu:package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: anu-linux
-          path: apps/desktop/release/*.deb
+          path: apps/desktop/release/anu_*
+          if-no-files-found: error
           retention-days: 7
 
   website:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,3 +59,9 @@ jobs:
       - run: npm ci
       - run: npm run website:build
       - run: npm run test:website
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website-test-results
+          path: apps/website/test-results
+          retention-days: 7
