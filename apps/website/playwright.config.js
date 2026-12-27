@@ -11,7 +11,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // On GitHub the failed tests are also named on the pull request.
+  reporter: [['list'], ['html', { open: 'never' }], ...(process.env.CI ? [['github']] : [])],
 
   use: {
     baseURL: `http://localhost:${PORT}`,

@@ -10,7 +10,8 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  reporter: [['list']],
+  // On GitHub the failed tests are also named on the pull request.
+  reporter: process.env.CI ? [['list'], ['github']] : [['list']],
   use: {
     ...devices['Desktop Chrome'],
     channel: 'chrome',
