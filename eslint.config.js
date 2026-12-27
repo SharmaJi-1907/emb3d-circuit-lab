@@ -3,7 +3,7 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['dist/', 'playwright-report/', 'test-results/'],
+    ignores: ['**/dist/', '**/playwright-report/', '**/test-results/'],
   },
 
   js.configs.recommended,
@@ -44,7 +44,7 @@ export default [
   /* ── Tests and config ─────────────────────────────────────────── */
   // Test callbacks passed to page.evaluate() run in the browser, so both sets apply.
   {
-    files: ['tests/**/*.js', '*.config.js'],
+    files: ['tests/**/*.js', '*.config.js', 'apps/**/*.mjs', 'packages/*/test/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
     },
