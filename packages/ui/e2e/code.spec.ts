@@ -93,7 +93,7 @@ test('Build lists a mistake in plain words with the compiler’s own text; a cli
   const problem = page.locator('.problems li');
   await expect(problem).toHaveCount(1);
   await expect(problem).toContainText('Mistake: sketch.ino, line 3');
-  await expect(problem).toContainText('A line is not finished. Put a semicolon ( ; ) at its end.');
+  await expect(problem).toContainText('A line is not finished. Put a semicolon ; at its end.');
   await expect(problem.locator('code')).toHaveText("expected ';' before '}'");
   // Marked in the margin and under the place itself.
   await expect(page.locator('.cm-lint-marker-error')).toHaveCount(1);
@@ -163,6 +163,39 @@ test('Run offers to add a board, puts the program on it and switches the power o
   await page.keyboard.press('F5');
   await expect(running(page)).toContainText('Running on UNO1');
   await expect(dialog(page)).toHaveCount(0);
+});
+
+test('Run at the top builds and starts the program although the Code screen was never opened, and tells what is in its way', async ({ lab, page }) => {
+  const power = page.getByRole('switch', { name: 'Power' });
+  const said = page.locator('.message');
+  await lab.example('uno-blink');
+  // Without the tools: nothing starts, the size is told, and the button leads to them.
+  await pretend(page, { tools: false });
+  await lab.command('power').click();
+  await expect(said).toContainText('The build tools are not on this computer yet (about 32 MB).');
+  await expect(power).toHaveAttribute('aria-checked', 'false');
+  await shot(page, 'run-without-tools');
+  await said.getByRole('button', { name: 'Get the tools' }).click();
+  await expect(dialog(page)).toContainText('Get the build tools?');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+
+  await page.reload();
+  await lab.example('uno-blink');
+  await lab.command('power').click();
+  await expect(power).toHaveAttribute('aria-checked', 'true');
+  await lab.openCode();
+  await expect(running(page)).toContainText('Running on UNO1 in the circuit.');
+  await expect(verdict(page)).toHaveText('Built. No problems found');
+
+  // A mistake: the power stays off, and the button leads to the line.
+  await page.keyboard.press('Shift+F5');
+  await lab.writeCode('void setup() {\n  pinMode(13, OUTPUT)\n}\nvoid loop() {}\n');
+  await lab.screen('Circuit').click();
+  await lab.command('power').click();
+  await expect(said).toContainText('The program has a mistake in sketch.ino, line 3.');
+  await expect(power).toHaveAttribute('aria-checked', 'false');
+  await said.getByRole('button', { name: 'Show the mistake' }).click();
+  await expect(page.locator('.cm-lineNumbers .cm-activeLineGutter')).toHaveText('3');
 });
 
 test('the board has no program name before Run, and loses it when the board is deleted', async ({ lab, page }) => {
@@ -410,8 +443,9 @@ test('board packs and libraries: sizes before the download, install and remove w
   const esp = dialog(page).locator('[data-pack="esp32:esp32"]');
   await expect(dialog(page).locator('[data-pack="arduino:avr"]')).toContainText('Installed, version 1.8.8');
   await expect(esp).toContainText('Not installed');
-  await expect(esp).toContainText('527 MB to download');
-  await expect(dialog(page).locator('[data-pack="rp2040:rp2040"]')).toContainText('Size not known');
+  await expect(esp).toContainText('1.7 GB to download');
+  await expect(esp).toContainText('Made by Espressif, not by Arduino.');
+  await expect(dialog(page).locator('[data-pack="STMicroelectronics:stm32"]')).toContainText('Size not known');
   await shot(page, 'code-packs');
 
   await pretend(page, { online: false });
@@ -419,21 +453,21 @@ test('board packs and libraries: sizes before the download, install and remove w
   await expect(dialog(page).getByRole('alert')).toContainText('not connected to the internet');
   await expect(esp).toContainText('Not installed');
 
-  await pretend(page, { online: true, pace: 150 });
+  await pretend(page, { online: true, pace: 600 });
   await esp.getByRole('button', { name: 'Install ESP32 boards' }).click();
   await expect(dialog(page).getByRole('status')).toContainText(/Downloading ESP32 boards… \d+%/);
   await expect(dialog(page).locator('progress')).toBeVisible();
-  await expect(esp).toContainText('Installed, version 4.0.0');
+  await expect(esp).toContainText('Installed, version 3.3.12', { timeout: 20_000 });
   await expect(dialog(page).getByRole('status')).toBeHidden();
 
-  // The board of the new pack can be chosen, for a real board only.
+  // The board of the new pack can be chosen, among those that only run as a real board.
   await dialog(page).getByRole('button', { name: 'Close' }).click();
-  await expect(page.locator('#code-board')).toContainText('ESP32 Dev Module (real board only)');
+  await expect(page.locator('#code-board optgroup[label="Real boards only"]')).toContainText('ESP32-S3 Dev Module');
   await lab.command('packs').click();
 
   // Removing asks first, because it costs a download to get it back.
   await esp.getByRole('button', { name: 'Remove ESP32 boards' }).click();
-  await expect(page.getByRole('dialog').last()).toContainText('has to be downloaded again (527 MB)');
+  await expect(page.getByRole('dialog').last()).toContainText('has to be downloaded again (1.7 GB)');
   await page.getByRole('dialog').last().getByRole('button', { name: 'Remove' }).click();
   await expect(esp).toContainText('Not installed');
 

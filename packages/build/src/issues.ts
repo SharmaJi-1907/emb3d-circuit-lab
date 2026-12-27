@@ -1,6 +1,7 @@
 // Turns what arduino-cli says about a build into issues the window can show: file names as in the sketch, no real paths.
 import { isAbsolute, normalize, relative, sep } from 'node:path';
 import type { BuildIssue } from '@anu/contract';
+import { MAIN_SKETCH, mainOf } from '@anu/document';
 import { hintFor } from './hints.ts';
 
 const MAX_ISSUES = 200;
@@ -29,6 +30,12 @@ function nameIn(where: Where, path: string): string | null {
 
 const short = (s: string): string => (s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}…` : s);
 const firstLine = (s: string): string => s.split('\n', 1)[0]!.trim();
+
+/** Without a main() of the user's own, Arduino's is taken, and that one looks for setup() and loop(). */
+const noMain = (said: string, { sketch }: Where): string | undefined =>
+  /`(setup|loop)'/.test(said) && !sketch.has(MAIN_SKETCH)
+    ? `The program has no place to begin. In C or C++, write  int main(void) { … }  in ${mainOf(sketch.keys())}. In assembly, write the label  main:  and the line  .global main  above it.`
+    : undefined;
 
 /** `result` is what `arduino-cli compile --json` printed. */
 export function issuesOf(result: Json, where: Where): BuildIssue[] {
@@ -73,11 +80,18 @@ export function issuesOf(result: Json, where: Where): BuildIssue[] {
   const told = new Set(issues.filter((i) => i.level === 'error').map((i) => `${i.file}:${i.line}:${i.column}:${i.text}`));
   const once = issues.filter((i) => i.level === 'error' || !told.has(`${i.file}:${i.line}:${i.column}:${i.text}`));
   issues.splice(0, issues.length, ...once);
-  // The step that joins the compiled files does not give its errors as data, only as text.
+  // The assembler and the step that joins the compiled files do not give their errors as data, only as text.
+  for (const raw of text(result.compiler_err).split('\n')) {
+    const found = /^(.+\.S):(\d+): (Error|Warning): (.+)$/.exec(raw.trim());
+    const file = found && nameIn(where, found[1]!);
+    if (!found || file === null) continue;
+    const hint = hintFor({ text: found[4]!, notes: [], line: Number(found[2]), column: 1, source: where.sketch.get(file) });
+    add({ level: found[3] === 'Error' ? 'error' : 'warning', file, line: Number(found[2]), column: 1, text: short(where.hide(found[4]!)), ...(hint === undefined ? {} : { hint }) });
+  }
   for (const raw of text(result.compiler_err).split('\n')) {
     const found = /(undefined reference to `[^']+'|multiple definition of `[^']+')/.exec(raw);
     if (!found) continue;
-    const hint = hintFor({ text: found[1]!, notes: [], line: 0, column: 0, source: undefined });
+    const hint = noMain(found[1]!, where) ?? hintFor({ text: found[1]!, notes: [], line: 0, column: 0, source: undefined });
     add({ level: 'error', file: null, line: 0, column: 0, text: found[1]!, ...(hint === undefined ? {} : { hint }) });
   }
   if (result.success !== true && !issues.some((issue) => issue.level === 'error')) {

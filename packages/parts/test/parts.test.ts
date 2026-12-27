@@ -1,6 +1,7 @@
 import { accepts, type Shape } from '@anu/contract';
 import { describe, expect, it } from 'vitest';
 import { defOf, PARTS } from '../src/index.ts';
+import { boardsWiring } from '../src/boards-wiring.ts';
 
 it('has no two parts of the same type', () => {
   expect(new Set(PARTS.map((p) => p.type)).size).toBe(PARTS.length);
@@ -71,12 +72,21 @@ describe('parts that a click works', () => {
 });
 
 describe('boards', () => {
-  const boards = PARTS.filter((def) => def.category === 'board');
+  // Those that run a program. The others have their own tests: boards-wiring.test.ts.
+  const boards = PARTS.filter((def) => def.category === 'board' && !boardsWiring.includes(def));
+  const MAKERS: Record<string, string[]> = {
+    arduino: ['https://docs.arduino.cc/resources/pinouts/', 'https://ww1.microchip.com/'],
+    pico: ['https://datasheets.raspberrypi.com/pico/', 'https://datasheets.raspberrypi.com/rp2040/'],
+    'esp32-devkit-v1': ['https://www.espressif.com/sites/default/files/documentation/'],
+  };
 
-  it('are the Uno and the Nano, each named as in the list of boards', () => {
+  it('are these, each named as in the list of boards', () => {
     expect(boards.map((def) => [def.type, def.board])).toEqual([
       ['arduino-uno', 'uno'],
       ['arduino-nano', 'nano'],
+      ['arduino-mega', 'mega'],
+      ['pico', 'pico'],
+      ['esp32-devkit-v1', 'esp32-devkit-v1'],
     ]);
   });
 
@@ -88,18 +98,20 @@ describe('boards', () => {
       const label = texts.find((t) => t.at[1] === pin.y && Math.sign(t.at[0]) === Math.sign(pin.x));
       expect(label, pin.id).toBeDefined();
       // 5V, 3V3, GND and the like are printed as they are called; a pin that can do PWM has a ~ as on the Uno.
-      expect(label!.text.replace('~', '').toLowerCase().replace('rst', 'reset')).toBe(pin.id.replace(/^gnd\d$/, 'gnd'));
+      // The ESP32 board has other names on it than its chip.
+      if (pin.id.startsWith('gpio')) expect(pin.name.toLowerCase()).toMatch(new RegExp(`^${label!.text} \\(${pin.id}\\b`, 'i'));
+      else expect(label!.text.replace('~', '').toLowerCase().replace('rst', 'reset').replace('_', '')).toBe(pin.id.replace(/^(gnd|5v)\d$/, '$1'));
       expect(label!.text.startsWith('~')).toBe(/PWM/.test(pin.name));
     }
-    expect(def.pins.filter((p) => /PWM/.test(p.name)).map((p) => p.id)).toEqual(['d3', 'd5', 'd6', 'd9', 'd10', 'd11']);
+    if (/uno|nano/.test(def.type)) expect(def.pins.filter((p) => /PWM/.test(p.name)).map((p) => p.id)).toEqual(['d3', 'd5', 'd6', 'd9', 'd10', 'd11']);
+    if (def.type === 'arduino-mega') expect(def.pins.filter((p) => /PWM/.test(p.name)).map((p) => p.id)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 44, 45, 46].map((n) => `d${n}`));
   });
 
   it('are on USB unless told otherwise, and every fact has an official page or says that it is only a model', () => {
     for (const def of boards) {
       expect(def.props).toEqual([{ kind: 'flag', key: 'usb', label: 'Powered by USB', default: true }]);
       for (const source of def.sources) expect(source.url !== undefined || /engine/.test(source.title)).toBe(true);
-      expect(def.sources.some((s) => s.url?.startsWith('https://docs.arduino.cc/resources/pinouts/'))).toBe(true);
-      expect(def.sources.some((s) => s.url?.startsWith('https://ww1.microchip.com/'))).toBe(true);
+      for (const maker of MAKERS[def.board!.replace(/^(uno|nano|mega)$/, 'arduino')]!) expect(def.sources.some((s) => s.url?.startsWith(maker)), maker).toBe(true);
     }
   });
 });

@@ -3,7 +3,8 @@
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { access, constants, stat } from 'node:fs/promises';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { delimiter, isAbsolute, join, sep } from 'node:path';
+import { fetchedLists } from './catalogue.ts';
 
 /** Where Anu keeps everything arduino-cli reads and writes. Nothing of it lies in the user's own Arduino folders. */
 export interface Folders {
@@ -72,8 +73,11 @@ export function envFor(folders: Folders, online: boolean, env: NodeJS.ProcessEnv
     if (!online && /^(https?|all|no)_proxy$/i.test(key)) continue;
     ours[key] = value;
   }
+  const lists = fetchedLists(folders.data);
   return {
     ...ours,
+    // With a space between them: with a comma arduino-cli 1.5.1 leaves one out and says nothing.
+    ...(lists.length ? { ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: lists.join(' ') } : {}),
     ARDUINO_DIRECTORIES_DATA: folders.data,
     ARDUINO_DIRECTORIES_DOWNLOADS: folders.downloads,
     ARDUINO_DIRECTORIES_USER: folders.user,
@@ -285,7 +289,7 @@ export function readJson(text: string): Record<string, unknown> | undefined {
 export function hider(folders: Folders, more: readonly (readonly [path: string, name: string])[] = []): (text: string) => string {
   const home = process.env.HOME ?? process.env.USERPROFILE;
   const places: (readonly [string, string])[] = [
-    [`${folders.sketch}/`, ''],
+    [`${folders.sketch}${sep}`, ''],
     [folders.sketch, 'sketch'],
     [folders.out, 'build'],
     [folders.debug, 'build'],

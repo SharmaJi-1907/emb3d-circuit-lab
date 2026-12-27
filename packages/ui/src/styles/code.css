@@ -11,9 +11,11 @@
 .code-tools {
   display: flex;
   grid-area: tools;
+  /* With Python there are more buttons than fit beside each other in a small window. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  min-height: 55px;
+  gap: 6px 14px;
+  min-height: 45px;
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
@@ -28,6 +30,14 @@
   border-left: 1px solid var(--border);
 }
 
+.code-tools > * {
+  flex-shrink: 0;
+}
+
+.code-tools .gap {
+  flex-basis: 0;
+}
+
 .code-tools select {
   max-width: 240px;
 }
@@ -37,15 +47,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 42px;
-  margin-right: 4px;
-  padding: 0 16px;
-  border: 2px solid var(--border-strong);
-  border-radius: 21px;
+  gap: 7px;
+  height: 32px;
+  margin-right: 2px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   background: var(--bg-raised);
-  font-size: var(--size-big);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -508,6 +517,91 @@
   flex: 1;
 }
 
+/* A new program: one row for each language. What this board cannot run stays readable, because it says why. */
+.languages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.languages legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-weight: 700;
+}
+
+.language {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  cursor: pointer;
+}
+
+.language:hover:not([data-off]) {
+  background: var(--bg-hover);
+}
+
+.language:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.language:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.language[data-off] {
+  border-style: dashed;
+  background: transparent;
+  cursor: default;
+}
+
+.language[data-off] strong {
+  color: var(--text-soft);
+}
+
+.language input {
+  accent-color: var(--accent);
+}
+
+.language-words {
+  display: flex;
+  flex-direction: column;
+}
+
+.language code {
+  font-family: var(--mono);
+}
+
+.note {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+}
+
+.pack-note {
+  color: var(--warn);
+}
+
+/* What to do with the real board, one step after the other. */
+.how-to {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
 /* Board packs and libraries */
 .pack-list {
   display: flex;
@@ -586,7 +680,7 @@
   }
 
   .code-tools {
-    gap: 8px;
+    gap: 6px 8px;
   }
 
   .code-tools .tools + .tools {
@@ -603,9 +697,10 @@
   }
 
   .big {
-    padding: 0 12px;
+    padding: 0 10px;
   }
 
+  .code-tools [data-command='upload'] span,
   [data-command='doctor'] span,
   .serial [data-serial] span {
     display: none;

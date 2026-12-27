@@ -5,6 +5,10 @@ export interface PinDef extends Point {
   /** Saved in projects, so it never changes once released. */
   readonly id: string;
   readonly name: string;
+  /** What it is for. `both`: an input or an output. `none`: joined to nothing inside. */
+  readonly role?: 'power' | 'ground' | 'input' | 'output' | 'both' | 'passive' | 'none';
+  /** One plain sentence for the pin table: what it does, and what a beginner has to know. */
+  readonly about?: string;
 }
 
 interface PropBase {
@@ -50,10 +54,53 @@ export interface Source {
   readonly url?: string;
 }
 
+/** One line of a part's or a board's data sheet, in our own words. We show the facts and link to the maker; we do not copy the document. */
+export interface Fact {
+  readonly name: string;
+  readonly value: string;
+  /** Its place in `sources`. */
+  readonly source: number;
+  /** Under which heading. Without one: what it is. `limits` must never be passed. */
+  readonly group?: 'electrical' | 'limits' | 'timing' | 'package';
+}
+
+/** What a digital chip does, as its data sheet tells it. */
+export interface LogicTable {
+  /** The data sheet's own names: "A", "B". */
+  readonly inputs: readonly string[];
+  readonly outputs: readonly string[];
+  /** The inputs, then the outputs: `L`, `H`, `X` for any, `↑` for a rising edge, `Z` for off, `Q0` for "as before", `/Q0` for its opposite, `↓` for a falling edge. */
+  readonly rows: readonly (readonly string[])[];
+  /** Its place in `sources`. */
+  readonly source: number;
+}
+
+/** A leg that goes into a breadboard, counted in holes (2.54 mm) from the first leg. A pin can have more than one. */
+export interface Leg {
+  readonly pin: string;
+  /** Along the breadboard, to the right. */
+  readonly col: number;
+  /** Across it, away from the viewer. A chip that stands over the middle gap has its far legs at 3: the gap is as wide as three holes. */
+  readonly row: number;
+}
+
+/** What the real part looks like and how it stands on a breadboard. The 3D model, the breadboard and the pictures all use it. */
+export interface Body {
+  /** Which kind of 3D model: see packages/ui/src/models. */
+  readonly shape: string;
+  /** `board`: its legs go into a breadboard. `gap`: the same, over the middle gap. `beside`: it lies next to it and is joined with wires. */
+  readonly mounts: 'board' | 'gap' | 'beside';
+  readonly legs: readonly Leg[];
+  /** Millimetres: along, across, high. */
+  readonly size: readonly [length: number, width: number, height: number];
+  /** What is printed on it. */
+  readonly marking?: string;
+}
+
 export interface PartDef {
   readonly type: string;
   readonly name: string;
-  readonly category: 'power' | 'basic' | 'diode' | 'transistor' | 'switch' | 'chip' | 'board' | 'output';
+  readonly category: 'power' | 'basic' | 'switch' | 'output' | 'display' | 'sensor' | 'motor' | 'diode' | 'transistor' | 'logic' | 'chip' | 'board';
   /** One plain sentence: what it does. */
   readonly about: string;
   /** Other words people search for. */
@@ -75,6 +122,14 @@ export interface PartDef {
   readonly controls?: string;
   readonly trust: Trust;
   readonly sources: readonly Source[];
+  /** The real part. Without one (a ground sign, a meter) it exists in the drawing only. */
+  readonly body?: Body;
+  /** Its data sheet: supply, limits, package. */
+  readonly facts?: readonly Fact[];
+  /** Only where the data sheet has one and it was checked. */
+  readonly logic?: LogicTable;
+  /** The maker's page or official data sheet. We link to it and never ship it. */
+  readonly page?: string;
 }
 
 /** A part's value: the user's, or the definition's default. */

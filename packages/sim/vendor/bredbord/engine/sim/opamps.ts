@@ -116,7 +116,7 @@ export const OPAMP_MODELS: Readonly<Record<string, ChipModel>> = {
     range: (vcc) => [-0.3, vcc + 0.3],
   }),
   // JFET inputs. For sound, on a + and a − supply.
-  TL072: amplifier(8, 4, 7, 36, {
+  TL072: amplifier(8, 4, 4.5, 42, {
     units: DOUBLE,
     gain: 2e5,
     ohms: 100,

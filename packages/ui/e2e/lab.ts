@@ -15,8 +15,22 @@ export class Lab {
     this.code = page.locator('.cm-content');
   }
 
-  screen(name: 'Circuit' | 'Code' | 'Ask'): Locator {
-    return this.page.locator('.screens').getByRole('button', { name, exact: true });
+  /** A button of the rail. `Circuit` is the old name of the Design screen. */
+  screen(name: 'Design' | 'Circuit' | 'Library' | 'Code' | 'Learn' | 'Ask'): Locator {
+    return this.page.locator('.screens').getByRole('button', { name: name === 'Circuit' ? 'Design' : name, exact: true });
+  }
+
+  /** Opens a tab of the drawer under the drawing, if it is not open yet. */
+  async drawer(id: 'scope' | 'serial' | 'warnings'): Promise<void> {
+    const tab = this.page.locator(`[data-drawer="${id}"]`);
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+    await expect(this.page.locator(`#drawer-${id}`)).toBeVisible();
+  }
+
+  /** Schematic, Both or the 3D breadboard. */
+  async view(name: 'schematic' | 'both' | 'bench'): Promise<void> {
+    await this.page.locator(`.view-switch [data-view="${name}"]`).click();
+    await expect(this.page.locator('.views')).toHaveAttribute('data-view', name);
   }
 
   async openCode(): Promise<void> {
@@ -92,12 +106,11 @@ export class Lab {
     return this.page.locator(`[data-command="${id}"]:visible`).first();
   }
 
-  /** Starts an example from the start page, which shows one group of them at a time. */
+  /** Starts an example from the Learn screen, which opens it on the Design screen. */
   async example(id: string): Promise<void> {
-    const button = this.page.locator(`[data-example="${id}"]`);
-    const group = await button.evaluate((el) => el.closest('[role=tabpanel]')!.getAttribute('aria-labelledby')!);
-    await this.page.locator(`#${group}`).click();
-    await button.click();
+    await this.screen('Learn').click();
+    await this.page.locator(`[data-example="${id}"]`).click();
+    await expect(this.canvas).toBeVisible();
   }
 
   async power(on: boolean): Promise<void> {
@@ -161,14 +174,31 @@ export class Lab {
   }
 }
 
+/**
+ * Chrome says this about every 3D canvas when the computer has no graphics card, also about an empty one on a page with
+ * none of our code. It comes from Chrome and not from Anu, so it is the one warning that is let through.
+ */
+export const CHROME_OWN = /GPU stall due to ReadPixels/;
+
 /** Every test fails when the window reports an error, also one that nobody would see. */
-export const test = base.extend<{ lab: Lab }>({
-  lab: async ({ page }, use) => {
+export const test = base.extend<{ lab: Lab; firstView: 'schematic' | 'own' }>({
+  // Drawing 3D without a graphics card is slow, so a test that is not about the breadboard starts with the schematic
+  // alone. `own` is what a new user gets.
+  firstView: ['schematic', { option: true }],
+  lab: async ({ page, firstView }, use) => {
     const errors: string[] = [];
     page.on('console', (m) => {
-      if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
+      if ((m.type() === 'error' || m.type() === 'warning') && !CHROME_OWN.test(m.text())) errors.push(m.text());
     });
     page.on('pageerror', (e) => errors.push(String(e.stack ?? e)));
+    if (firstView === 'schematic') {
+      await page.addInitScript(() => {
+        // Once for each tab: what a test chooses later has to last through a reload.
+        if (sessionStorage.getItem('anu-test:view')) return;
+        sessionStorage.setItem('anu-test:view', 'set');
+        localStorage.setItem('anu:view', JSON.stringify({ view: 'schematic' }));
+      });
+    }
     const lab = new Lab(page);
     await lab.open();
     await use(lab);

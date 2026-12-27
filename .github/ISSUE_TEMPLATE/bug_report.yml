@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for helping. The list of [known issues](https://github.com/SharmaJi-1907/emb3d-circuit-lab/blob/main/docs/KNOWN_ISSUES.md) may already have it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The example, part or board, and each step.
+      placeholder: |
+        1. Learn → Light an LED → Open
+        2. Run
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshot or project
+      description: Drag files here. Please remove anything private first.
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: Ubuntu 24.04, Anu 0.1.0 (AppImage)
+  - type: input
+    id: board
+    attributes:
+      label: Real board, if one was connected
+      placeholder: Arduino Uno R3

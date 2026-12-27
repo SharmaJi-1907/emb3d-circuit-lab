@@ -1,20 +1,25 @@
 // What came of the last build, run or upload: one clear line first, then the memory the program takes, the problems in
 // plain words with the compiler's own text below, and what the connection doctor found.
 import type { BuildIssue, BuildResult, Finding } from '@anu/contract';
+import type { ProgramState } from '../app/live.ts';
 import { attr, h, setText } from '../core/dom.ts';
 import { icon, type IconName } from '../core/icons.ts';
 import type { Builder, Work } from './builder.ts';
 
-function runningText({ label, power, fed, lit }: NonNullable<ReturnType<ResultNeeds['running']>>): string {
+function runningText({ label, power, fed, lit, light, state }: NonNullable<ReturnType<ResultNeeds['running']>>): string {
   if (!power) return `The program is on ${label}. The power is off.`;
   if (!fed) return `The program is on ${label}, but no power reaches the board. Tick “Powered by USB” for it, or join a supply.`;
-  return `Running on ${label} in the circuit. Its L light is ${lit ? 'on' : 'off'}.`;
+  if (state === 'loading') return `The program is being put on ${label}…`;
+  if (state === 'ended') return `The program on ${label} has ended. You can still type Python in the serial monitor.`;
+  return `Running on ${label} in the circuit. Its ${light} is ${lit ? 'on' : 'off'}.`;
 }
 
 export interface ResultNeeds {
   readonly builder: Builder;
   /** The board in the circuit that has the program, whether the power is on and reaches the board, and whether its own light is lit. */
-  running(): { readonly label: string; readonly power: boolean; readonly fed: boolean; readonly lit: boolean } | null;
+  running(): { readonly label: string; readonly power: boolean; readonly fed: boolean; readonly lit: boolean; /** What the board's own light is called. */ readonly light: string; readonly state?: ProgramState | undefined } | null;
+  /** The code is Python, which is not built. */
+  python(): boolean;
   /** Why the program could not start on its board, or null. */
   trouble(): string | null;
   /** Goes to the place in the code that a problem is about. */
@@ -26,7 +31,7 @@ export interface ResultNeeds {
 
 const WORKING: Readonly<Record<Work, string>> = { build: 'Building…', upload: 'Uploading. Do not unplug the board.', examine: 'Checking the connection…', tools: 'Getting the build tools…' };
 
-/** Everything that is fetched, for 64-bit Linux: arduino-cli 17.6 MB, the lists 5.0 MB, its helper tools 9.7 MB (measured on 2026-12-27, EXPERIMENTS.md). */
+/** Everything that is fetched, for 64-bit Linux: arduino-cli 17.6 MB, the lists 5.0 MB, its helper tools 9.7 MB. */
 export const TOOLS_SIZE = 'about 32 MB';
 
 const CHECKS: Readonly<Record<Finding['check'], string>> = { cable: 'Cable', permission: 'Permission', busy: 'Port in use', chip: 'Chip', board: 'Board chosen', wiring: 'Wiring' };
@@ -39,7 +44,12 @@ type Look = 'idle' | 'busy' | 'good' | 'warn' | 'bad';
 const LOOKS: Readonly<Record<Look, IconName>> = { idle: 'info', busy: 'build', good: 'check', warn: 'warn', bad: 'danger' };
 
 /** The one line that says how things stand. */
-export function verdict(result: BuildResult | null, fresh: boolean): readonly [look: Look, text: string, more: string] {
+export function verdict(result: BuildResult | null, fresh: boolean, python = false): readonly [look: Look, text: string, more: string] {
+  if (python) {
+    if (!result) return ['idle', 'Python needs no build', 'Run starts the program on the board in your circuit. With a real board, press Run on the board.'];
+    if (!fresh) return ['warn', 'The code has changed', 'What is below belongs to the run before. Run it again to see how it stands now.'];
+    return ['bad', 'The program stopped with an error', 'Click it to go to its line.'];
+  }
   if (!result) return ['idle', 'Not built yet', 'Build checks the code. Run also starts it on the board in your circuit.'];
   if (!fresh) return ['warn', 'The code has changed', 'What is below belongs to the build before. Build again to see how it stands now.'];
   if (result.ok) {
@@ -94,7 +104,7 @@ export class Results {
   readonly update = (): void => {
     const { builder } = this.needs;
     const { work, progress, result } = builder;
-    const [look, text, more] = work ? (['busy', WORKING[work], progress?.text ?? ''] as const) : verdict(result, builder.fresh);
+    const [look, text, more] = work ? (['busy', WORKING[work], progress?.text ?? ''] as const) : verdict(result, builder.fresh, this.needs.python());
     if (this.head.dataset.look !== look || this.head.textContent !== text) this.head.replaceChildren(icon(LOOKS[look]), h('strong', {}, text));
     attr(this.head, 'data-look', look);
     setText(this.more, more);
@@ -112,7 +122,7 @@ export class Results {
     attr(this.runBox, 'data-look', trouble ? 'bad' : null);
 
     // Built again only when something changed, or a button would vanish under the finger.
-    const mark = JSON.stringify([work === null, result, builder.fresh, builder.uploaded, builder.findings, builder.toolsTrouble, builder.forDebug]);
+    const mark = JSON.stringify([this.needs.python(), work === null, result, builder.fresh, builder.uploaded, builder.findings, builder.toolsTrouble, builder.forDebug]);
     if (mark === this.shown) return;
     this.shown = mark;
     this.body.replaceChildren(...this.parts(result));
@@ -128,10 +138,11 @@ export class Results {
           'p',
           { class: 'verdict', 'data-look': uploaded.outcome.ok ? 'good' : 'bad', 'data-upload': uploaded.outcome.ok ? 'ok' : 'failed' },
           icon(uploaded.outcome.ok ? 'check' : 'danger'),
-          h('strong', {}, uploaded.outcome.ok ? 'The program is on the real board' : 'The upload failed'),
+          h('strong', {}, !uploaded.outcome.ok ? 'The upload failed' : uploaded.tried ? 'The program runs on the real board' : 'The program is on the real board'),
         ),
       );
       if (!uploaded.outcome.ok) list.push(h('p', {}, uploaded.outcome.text));
+      if (this.needs.python()) list.push(h('p', { class: 'soft' }, 'Python on a real board is new in Anu: tested with a stand-in, but not yet with a real board.'));
     }
     if (findings) list.push(h('h3', {}, 'Connection check'), h('ol', { class: 'findings' }, ...findings.map((f) => this.finding(f))));
     if (!result) return list;

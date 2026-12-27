@@ -1,5 +1,5 @@
 // The shared contract. Every part of Anu talks in these types and nothing else.
-// A change here affects everybody: the owner reviews it (docs/planning/ANU_PLAN.md, section 7).
+// A change here affects everybody: it needs a review by the maintainer (docs/ARCHITECTURE.md).
 export * from './boards.ts';
 export * from './circuit.ts';
 export * from './code.ts';

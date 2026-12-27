@@ -173,7 +173,7 @@ export function serve(send: (message: FromSim, transfer: ArrayBufferLike[]) => v
       trace = { start: Math.max(0, time - scope.window), step, channels: channels as [Float32Array, Float32Array], triggered: false };
     }
     waiting++;
-    const message: Frame = { type: 'frame', seq: ++seq, rev: netlist.rev, running, time, rate: running ? Math.min(speed, FASTEST) : 0, ...s, scope: trace };
+    const message: Frame = { type: 'frame', seq: ++seq, rev: netlist.rev, running, time, rate: running ? Math.min(speed, FASTEST) : 0, ...s, shown: [], turned: [], scope: trace };
     send(message, [s.volts.buffer, s.amps.buffer, s.glow.buffer, s.meters.buffer]);
   };
   setInterval(() => {
@@ -202,10 +202,13 @@ export function serve(send: (message: FromSim, transfer: ArrayBufferLike[]) => v
         frame();
         break;
       case 'program': {
-        const does = message.hex === null ? null : readPretend(message.hex);
-        if (does) programs.set(message.part, { does, since: time, turns: 0 });
-        else programs.delete(message.part);
-        if (message.hex !== null && !does) send({ type: 'program-failed', part: message.part, text: "The program can't be started: it was not built for this board." }, []);
+        const hex = 'hex' in message ? message.hex : message.program?.kind === 'hex' ? message.program.hex : message.program && '';
+        const does = hex === null ? null : readPretend(hex);
+        if (does) {
+          programs.set(message.part, { does, since: time, turns: 0 });
+          for (const state of ['loading', 'running'] as const) send({ type: 'program-state', part: message.part, state }, []);
+        } else programs.delete(message.part);
+        if (hex !== null && !does) send({ type: 'program-failed', part: message.part, text: "The program can't be started: it was not built for this board." }, []);
         break;
       }
       case 'serial-in': {

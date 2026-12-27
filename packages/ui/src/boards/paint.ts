@@ -2,7 +2,7 @@
 // Nothing is loaded from a file: the window's rules allow no pictures or fonts from outside.
 import type { BoardDef, Solid } from '@anu/contract';
 import type { Palette } from './look.ts';
-import { freeSpot, LABEL_HIGH, labelSpots, lookOf, MIN_ROOM, type LabelSpot, type PinShape } from './shape.ts';
+import { freeSpot, LABEL_HIGH, labelSpots, lookOf, MIN_ROOM, nameTurn, printTurn, type LabelSpot, type PinShape } from './shape.ts';
 
 const FONT = 'system-ui, "Segoe UI", "Noto Sans", sans-serif';
 /** The longest side of a picture, in dots. */
@@ -23,8 +23,8 @@ function fit(c: CanvasRenderingContext2D, text: string, high: number, room: numb
   return size;
 }
 
-/** The top of the board: its colour, the metal rings of the pins and holes, the outlines of the parts, and the printed names. */
-export function paintTop(board: BoardDef, shapes: readonly PinShape[], palette: Palette, mask: string): HTMLCanvasElement {
+/** The top of the board: its colour, the metal rings of the pins and holes, the outlines of the parts, and the printed names in the colour `silk`. */
+export function paintTop(board: BoardDef, shapes: readonly PinShape[], palette: Palette, mask: string, silk: string): HTMLCanvasElement {
   const [w, d] = board.size;
   const k = Math.min(40, LARGEST / Math.max(w, d));
   const [el, c] = canvas(w * k, d * k);
@@ -32,7 +32,7 @@ export function paintTop(board: BoardDef, shapes: readonly PinShape[], palette: 
   c.fillRect(0, 0, el.width, el.height);
 
   // A real board is never one flat colour: the copper under the paint shows as a faint grain.
-  c.fillStyle = palette.silk;
+  c.fillStyle = silk;
   c.globalAlpha = 0.018;
   let seed = 7;
   const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -46,13 +46,13 @@ export function paintTop(board: BoardDef, shapes: readonly PinShape[], palette: 
     c.fill();
   };
   for (const hole of board.holes) disc(hole.x, hole.y, hole.d / 2 + 0.3, palette.edge);
-  for (const { pin, style } of shapes) {
-    disc(pin.x, pin.y, 0.95, palette.gold);
-    if (style === 'pad') disc(pin.x, pin.y, 0.45, palette.dark);
+  for (const { pin, style, half } of shapes) {
+    disc(pin.x, pin.y, half * 0.75, palette.gold);
+    if (style === 'pad') disc(pin.x, pin.y, half * 0.35, palette.dark);
   }
 
   // The outline that is printed round a part.
-  c.strokeStyle = palette.silk;
+  c.strokeStyle = silk;
   c.lineWidth = 0.13 * k;
   board.solids.forEach((solid, i) => {
     const look = lookOf(board, i);
@@ -68,18 +68,18 @@ export function paintTop(board: BoardDef, shapes: readonly PinShape[], palette: 
   });
 
   const spots = labelSpots(board, shapes);
-  c.fillStyle = palette.silk;
+  c.fillStyle = silk;
   c.textBaseline = 'middle';
   for (const spot of spots) printLabel(c, spot, k);
 
   const free = freeSpot(board, spots);
   if (free) {
     const [l, t, r, b] = free;
-    const upright = b - t > (r - l) * 1.3;
-    const [long, short] = upright ? [b - t, r - l] : [r - l, b - t];
+    const turn = nameTurn(free);
+    const [long, short] = turn ? [b - t, r - l] : [r - l, b - t];
     c.save();
     c.translate(((l + r) / 2) * k, ((t + b) / 2) * k);
-    if (upright) c.rotate(-Math.PI / 2);
+    c.rotate((turn * Math.PI) / 180);
     c.textAlign = 'center';
     fit(c, board.name, Math.min(4.2, short * 0.55) * k, (long - 1.5) * k, 700);
     c.fillText(board.name, 0, 0);
@@ -101,15 +101,15 @@ function printLabel(c: CanvasRenderingContext2D, spot: LabelSpot, k: number): vo
   c.restore();
 }
 
-/** What is printed on top of a chip or a metal cover, on a see-through ground. It runs along the longer side. */
+/** What is printed on top of a chip or a metal cover, on a see-through ground. The picture is turned with the part. */
 export function paintMarking(solid: Solid & { readonly box: readonly [number, number] }, text: string, ink: string): HTMLCanvasElement {
   const [w, d] = solid.box;
   const k = Math.min(64, 1024 / Math.max(w, d));
   const [el, c] = canvas(w * k, d * k);
-  const upright = d > w * 1.2;
-  const [long, short] = upright ? [d, w] : [w, d];
+  const turn = ((printTurn(solid) - (solid.angle ?? 0)) * Math.PI) / 180;
+  const [long, short] = Math.abs(Math.sin(turn)) > 0.7 ? [d, w] : [w, d];
   c.translate(el.width / 2, el.height / 2);
-  if (upright) c.rotate(-Math.PI / 2);
+  c.rotate(turn);
   c.fillStyle = ink;
   c.textAlign = 'center';
   c.textBaseline = 'middle';

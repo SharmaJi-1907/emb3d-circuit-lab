@@ -1,0 +1,370 @@
+/* The Learn screen, the welcome on an empty page, and the tour. */
+.learn {
+  min-height: 0;
+  background: var(--bg);
+}
+
+.learn-scroll {
+  height: 100%;
+}
+
+.learn-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-5) 40px;
+}
+
+.learn-head h1 {
+  margin: 0 0 2px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.learn-head h1:focus {
+  outline: none;
+}
+
+.learn h2 {
+  font-size: var(--size-big);
+}
+
+.first-circuit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(220px, 1fr);
+  gap: var(--space-5);
+  padding: var(--space-4) 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-big);
+  background: var(--bg-panel);
+}
+
+.good-to-know {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-left: var(--space-5);
+  border-left: 1px solid var(--border);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px var(--space-5);
+  margin: var(--space-3) 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 28px;
+  padding-left: 38px;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 650;
+  line-height: 26px;
+  text-align: center;
+}
+
+.learn-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.learn-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.learn-tips > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.learn-tips dt {
+  font-weight: 600;
+}
+
+.lessons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.lesson-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--space-4);
+}
+
+.lesson {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-big);
+  background: var(--bg-panel);
+  transition:
+    box-shadow var(--quick),
+    border-color var(--quick);
+}
+
+.lesson:hover,
+.lesson:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.lesson-picture {
+  height: 132px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--paper);
+}
+
+.example-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Lines keep their width however small the picture is, so a large circuit stays as clear as a small one. */
+.example-picture path {
+  vector-effect: non-scaling-stroke;
+}
+
+.picture-parts {
+  stroke: var(--symbol);
+  stroke-width: 1.4;
+}
+
+.picture-parts.full,
+.picture-joint {
+  fill: var(--symbol);
+}
+
+.picture-wires {
+  stroke: var(--wire);
+  stroke-width: 1.2;
+}
+
+.picture-joint {
+  stroke: none;
+}
+
+.picture-text {
+  fill: var(--symbol);
+  stroke: none;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.lesson-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3) 14px var(--space-2);
+}
+
+.lesson-body h3 {
+  font-size: 14px;
+}
+
+.level {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--size-tiny);
+  font-weight: 600;
+}
+
+.lesson-learn {
+  margin-top: 2px;
+  font-size: var(--size-small);
+}
+
+.lesson-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 14px var(--space-3);
+}
+
+.lesson-foot .button {
+  min-width: 76px;
+}
+
+/* The welcome on an empty page */
+
+.welcome {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100% - 16px);
+  padding: 18px 18px var(--space-4);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-big);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-card);
+  transform: translate(-50%, -50%);
+}
+
+.welcome h2 {
+  font-size: var(--size-title);
+  letter-spacing: -0.01em;
+}
+
+.welcome-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--space-3);
+}
+
+.welcome-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 9px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  text-align: left;
+  transition:
+    background var(--quick),
+    border-color var(--quick);
+}
+
+.welcome-choice:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.welcome-choice .icon {
+  color: var(--accent);
+}
+
+.welcome-words {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+.welcome-words .soft {
+  font-size: var(--size-small);
+}
+
+/* After the first start: one line that takes no clicks away from the page. */
+.welcome.small {
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 14px;
+  border-radius: 16px;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+@media (max-height: 680px) {
+  .welcome {
+    padding: var(--space-3) 14px;
+  }
+
+  .welcome-choice {
+    padding-block: 6px;
+  }
+}
+
+/* The tour */
+
+.tour-ring {
+  position: fixed;
+  z-index: 20;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-big);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  pointer-events: none;
+  transition:
+    left 0.18s ease,
+    top 0.18s ease,
+    width 0.18s ease,
+    height 0.18s ease;
+}
+
+.tour {
+  position: fixed;
+  z-index: 21;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: min(320px, calc(100vw - 20px));
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-big);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow);
+}
+
+.tour-count {
+  font-size: var(--size-tiny);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tour-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+
+.tour-buttons .bare {
+  margin-left: -6px;
+  color: var(--text-soft);
+}
+
+@media (max-width: 900px) {
+  .first-circuit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .good-to-know {
+    padding: var(--space-4) 0 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}

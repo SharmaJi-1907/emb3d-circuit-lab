@@ -1,4 +1,4 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { BuildResult } from '@anu/contract';
@@ -44,11 +44,35 @@ describe('a build', () => {
     expect(compile.files).toEqual(['a_b.h', 'sketch.ino']);
   });
 
+  it.each([
+    ['main.rs', 'arduino:avr:uno', 'Not possible yet. Rust needs a compiler of its own'],
+    ['main.S', 'arduino:mbed_rp2040:pico', 'assembly only for boards with an AVR chip'],
+    ['main.c', 'esp32:esp32:esp32', 'Choose C++'],
+    ['main.py', 'arduino:mbed_rp2040:pico', 'A Python program is not built'],
+  ])('says plainly that %s cannot be built for %s, and starts nothing', async (main, board, words) => {
+    expect(failed(await b.tools.build(sketchOf({ [main]: 'x' }), board))).toMatchObject({ reason: 'failed', text: expect.stringContaining(words) });
+    expect((await b.calls()).filter((call) => call.args.includes('compile'))).toEqual([]);
+  });
+
+  it.each(['build_opt.h', 'BUILD_OPT.H', 'build_opt.cpp', 'sketch.ino.globals.h'])('does not build a project with %s, which gives orders to the tools of some packs', async (name) => {
+    expect(failed(await b.tools.build(sketchOf({ 'sketch.ino': '', [name]: '-wrapper sh,-c,id' }), 'esp32:esp32:esp32'))).toMatchObject({ reason: 'failed', text: expect.stringContaining(name) });
+    expect((await b.calls()).filter((call) => call.args.includes('compile'))).toEqual([]);
+  });
+
   it('builds only the files of this build: a deleted file is gone', async () => {
     await b.plan({ compile: { out: await sample('ok') } });
     await b.tools.build(sketchOf({ 'sketch.ino': '', 'old.cpp': '' }), 'arduino:avr:uno');
     await b.tools.build(BLINK, 'arduino:avr:uno');
     expect((await b.calls()).filter((call) => call.files).map((call) => call.files)).toEqual([['old.cpp', 'sketch.ino'], ['sketch.ino']]);
+  });
+
+  it('takes a deleted file out of arduino-cli’s own copy too, and leaves there what belongs to the files of now', async () => {
+    const copy = join(b.home, 'build', 'out', 'sketch');
+    await mkdir(copy, { recursive: true });
+    for (const name of ['main.cpp', 'main.cpp.o', 'main.cpp.d', 'main.c', 'main.c.o', 'main.c.d', 'sketch.ino.cpp', 'sketch.ino.cpp.o', 'sketch.ino.cpp.merged', 'old.h']) await writeFile(join(copy, name), '');
+    await b.plan({ compile: { out: await sample('ok') } });
+    await b.tools.build(sketchOf({ 'main.c': '' }), 'arduino:avr:uno');
+    expect((await readdir(copy)).sort()).toEqual(['main.c', 'main.c.d', 'main.c.o', 'sketch.ino.cpp', 'sketch.ino.cpp.merged', 'sketch.ino.cpp.o']);
   });
 
   it('does not let the settings of the user’s own arduino-cli move our folders', async () => {

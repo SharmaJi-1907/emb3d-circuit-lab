@@ -2,6 +2,9 @@
 // inputs and outputs behave electrically for its logic family.
 
 import type { PartDoc } from '../circuit';
+import type { BoardRun } from './board/run';
+import { L293D_MODEL, ULN2003A_MODEL } from './drivers';
+import type { LcdState } from './lcd';
 import { OPAMP_MODELS, type Amplifiers } from './opamps';
 import type { I2cTarget } from './i2c';
 import type { OpenReads } from './reads';
@@ -80,7 +83,9 @@ export const FAMILIES: Readonly<Record<Family, FamilyTraits>> = {
     pull: 20000,
     supply: { min: 4.5, off: 4 },
   },
-  // The ATmega328P at a Nano's 16 MHz.
+  // The ATmega328P at a Nano's 16 MHz. Its brown-out detector resets it at 2.7 V: the fuses of the Uno, the Nano and the
+  // Mega are 0xFD (Arduino's boards.txt), which is BODLEVEL 101 (ATmega328P datasheet, table 29-12). Between that and
+  // 4.5 V it is outside its limits, but runs.
   AVR: {
     voh: (vcc) => vcc,
     roh: 25,
@@ -89,7 +94,7 @@ export const FAMILIES: Readonly<Record<Family, FamilyTraits>> = {
     input: null,
     threshold: half,
     pull: 35000,
-    supply: { min: 4.5, off: 4 },
+    supply: { min: 4.5, off: 2.7 },
   },
   // The W65C02S: rail to rail, with outputs a little weaker than an HC gate's.
   C02: {
@@ -241,6 +246,8 @@ export interface ChipState {
   mem?: Uint8Array;
   /** Circuit time a microcontroller next does something by itself. */
   wake?: number;
+  /** When its supply last was too low while it ran a program, circuit time, if that is why it starts now. */
+  dipped?: number;
   /**
    * Of one that runs ahead, when `wake` is only how far it has got and nothing is due then: how much further than that
    * another may go before it must wait, seconds. The other hears of what this one does that much late at worst, so
@@ -251,6 +258,10 @@ export interface ChipState {
   /** A microcontroller's running sketch. */
   run?: SketchRun;
   avr?: AvrRun;
+  /** A character LCD's controller. */
+  lcd?: LcdState;
+  /** The chip of a board that runs ahead of the circuit: a Pico's RP2040, an ESP32. */
+  board?: BoardRun;
   /** What it had printed when its reset pin last stopped it: the serial monitor still shows it. */
   said?: string;
   /** A module's own state (sim/modules/), of whatever kind its model keeps. */
@@ -361,12 +372,14 @@ export interface ChipModel {
    * below `fall` (volts above the chip's ground), and holds its last reading in between. A floating
    * input reads high.
    */
-  schmitt?: { rise: number; fall: number };
+  schmitt?: { rise: number; fall: number; /** They are shares of its supply, not volts. */ share?: true };
   eval(io: ChipIO, s: ChipState): void;
   /** Fresh state at power-up. */
   init?(): Partial<ChipState>;
   /** Bytes of memory that keep their contents with the power off (EEPROMs). */
   nonvolatile?: number;
+  /** The pin that lights the board's own LED. */
+  light?: number;
   /** The same, for a microcontroller's own EEPROM: kept in the part's `eeprom`. */
   eeprom?: number;
   /** Does things by itself as time passes (a microcontroller): `state.wake` says when next. */
@@ -613,7 +626,7 @@ const hexInverter: ChipModel = {
   },
 };
 
-export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
+const BASE_MODELS: Readonly<Record<string, ChipModel>> = {
   '74LS00': quad((a, b) => not((a & b) as Bit), STANDARD_GATES),
   '74LS02': quad((a, b) => not((a | b) as Bit), NOR_GATES),
   '74LS08': quad((a, b) => (a & b) as Bit, STANDARD_GATES),
@@ -983,5 +996,19 @@ export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
     },
   },
 
+  L293D: L293D_MODEL,
   ...OPAMP_MODELS,
+  ULN2003A: ULN2003A_MODEL,
+};
+
+/** 74HC chips that do the same on the same pins as their 74LS twin, with CMOS inputs and outputs. The 74HC14 has thresholds of its own. */
+const HC_TWINS = ['02', '10', '11', '27', '74', '125', '138', '139', '157', '161', '193', '245', '273'] as const;
+
+export const CHIP_MODELS: Readonly<Record<string, ChipModel>> = {
+  ...BASE_MODELS,
+  ...Object.fromEntries(
+    HC_TWINS.map((no): [string, ChipModel] => [`74HC${no}`, { ...BASE_MODELS[`74LS${no}`], family: 'HC' }]),
+  ),
+  // 2.5 V and 1.6 V on a supply of 4.5 V (TI SN74HC14, typical).
+  '74HC14': { ...hexInverter, family: 'HC', schmitt: { rise: 0.55, fall: 0.36, share: true } },
 };

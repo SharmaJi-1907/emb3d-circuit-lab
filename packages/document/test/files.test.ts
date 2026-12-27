@@ -5,7 +5,7 @@ import { defOf } from '@anu/parts';
 import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dropAutosave, holdsProject, readAutosave, readProject, saveProject, stampOf, writeAutosave } from '../src/disk.ts';
-import { BadProject, Doc, filesOf, MAX_SKETCH_BYTES, MAX_SKETCH_FILE_BYTES, MAX_SKETCH_FILES, openFiles } from '../src/index.ts';
+import { BadProject, Doc, filesOf, FORMAT_VERSION, MAX_SKETCH_BYTES, MAX_SKETCH_FILE_BYTES, MAX_SKETCH_FILES, openFiles } from '../src/index.ts';
 import { addPart, addWire, makeDoc, pin, plain } from './helpers.ts';
 
 function example(): Doc {
@@ -77,7 +77,7 @@ describe('project files', () => {
 
   it('open read-only when they are too new, and keep a part they do not know', () => {
     const files = edit(filesOf(example().project), 'circuit.json', (j) => {
-      j.minReaderVersion = 2;
+      j.minReaderVersion = FORMAT_VERSION + 1;
       j.parts[0].type = 'flux-capacitor';
     });
     const { project, readOnly, problems } = openFiles(files, defOf);
@@ -85,6 +85,21 @@ describe('project files', () => {
     expect(problems.join()).toContain('flux-capacitor');
     expect(project.circuit.parts.size).toBe(3);
     expect(project.circuit.wires.size).toBe(3);
+  });
+
+  it('are written as version 2 only when an older Anu would lose some of the code', () => {
+    const versions = (sketch: Record<string, string>): unknown[] => {
+      const files = filesOf({ ...example().project, sketch: new Map(Object.entries(sketch)) });
+      expect(openFiles(files, defOf)).toMatchObject({ readOnly: false, problems: [], project: { sketch: new Map(Object.entries(sketch)) } });
+      return ['anu.json', 'circuit.json'].flatMap((name) => {
+        const { formatVersion, minReaderVersion } = JSON.parse(files[name]!) as Record<string, unknown>;
+        return [formatVersion, minReaderVersion];
+      });
+    };
+    expect(versions({})).toEqual([1, 1, 1, 1]);
+    expect(versions({ 'helper.cpp': '', 'sketch.ino': '' })).toEqual([1, 1, 1, 1]);
+    for (const main of ['main.c', 'main.S', 'main.py', 'main.rs']) expect(versions({ [main]: 'x' }), main).toEqual([2, 2, 2, 2]);
+    expect(versions({ 'fast.S': '', 'sketch.ino': '' })).toEqual([2, 2, 2, 2]);
   });
 
   it('leave out what is broken and say so', () => {
@@ -121,6 +136,67 @@ describe('project files', () => {
     expect(both.project.circuit.wires.get('w1')?.a).toEqual({ junction: 'j1' });
   });
 
+  it('keep where the user put parts on the breadboard, one on each line, and write nothing when there are none', () => {
+    const doc = example();
+    expect(filesOf(doc.project)['circuit.json']).not.toContain('bench');
+    const [v, r] = [...doc.circuit.parts.keys()] as [string, string];
+    doc.run('Move', [
+      { do: 'place-on-bench', part: r, place: { board: 1, col: 30, row: 'c', turn: 2 } },
+      { do: 'place-on-bench', part: v, place: { x: -120.5, y: 30, turn: 1 } },
+    ]);
+    const files = filesOf(doc.project);
+    expect(files['circuit.json']).toContain(`    {"part":"${r}","board":1,"col":30,"row":"c","turn":2}`);
+    const opened = openFiles(files, defOf);
+    expect(opened.problems).toEqual([]);
+    expect(plain(new Doc(opened.project, defOf))).toEqual(plain(doc));
+    expect(filesOf(opened.project, opened.unknown)).toEqual(files);
+  });
+
+  it('keep the order in which the parts were added, which the breadboard goes by, and drop a number that cannot be one', () => {
+    const doc = example();
+    const made = (d: Doc): (number | undefined)[] => [...d.circuit.parts.values()].sort((p, q) => (p.label < q.label ? -1 : 1)).map((p) => p.made);
+    expect(made(doc)).toEqual([3, 2, 1]);
+    const files = filesOf(doc.project);
+    expect(made(new Doc(openFiles(files, defOf).project, defOf))).toEqual([3, 2, 1]);
+    const odd = openFiles(edit(files, 'circuit.json', (j) => ((j.parts[0].made = 'first'), (j.parts[1].made = -2), (j.parts[2].made = 1.5))), defOf);
+    expect([made(new Doc(odd.project, defOf)), odd.problems]).toEqual([[undefined, undefined, undefined], []]);
+    // A part added later, pasted or put back by undo comes after all that are there.
+    const added = addPart(doc, 'resistor', 30, 0);
+    doc.run('Paste', { do: 'paste', clip: { parts: [doc.circuit.parts.get(added)!], wires: [], junctions: [] }, by: { x: 2, y: 2 } });
+    expect([...doc.circuit.parts.values()].map((p) => p.made)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('leave out a place on the breadboard that cannot be right and say so, and keep what a newer Anu added to one', () => {
+    const [v, r, led] = [...example().circuit.parts.keys()] as [string, string, string];
+    const good = { part: r, board: 0, col: 5, row: 'e', turn: 0, height: 3 };
+    const files = edit(filesOf(example().project), 'circuit.json', (j) => {
+      j.bench = [
+        good,
+        { part: v, board: 0, col: 99, row: 'e', turn: 0 },
+        { part: led, x: 'far', y: 0, turn: 0 },
+        { part: r, board: 0, col: 9, row: 'a', turn: 0 },
+        { part: led, board: 0, col: 9, row: 'ab', turn: 0 },
+        { part: led, board: -1, col: 9, row: 'a', turn: 0 },
+        { part: led, board: 0, col: 9, row: 'a' },
+        { part: led, board: 0, col: 9, row: 'a', turn: 1, x: 4, y: 4 },
+        null,
+        7,
+        { board: 0, col: 9, row: 'a', turn: 0 },
+        // Its part was deleted by an Anu from before there was a breadboard: nothing to tell the user.
+        { part: 'gone', board: 0, col: 9, row: 'a', turn: 0 },
+      ];
+    });
+    const { project, unknown, problems } = openFiles(files, defOf);
+    expect(problems).toHaveLength(9);
+    expect(problems[0]).toMatch(/^The place of V1 on the breadboard is damaged/);
+    expect([...project.circuit.bench]).toEqual([[r, { board: 0, col: 5, row: 'e', turn: 0, height: 3 }], [led, { board: 0, col: 9, row: 'a', turn: 1 }]]);
+    expect(JSON.parse(filesOf(project, unknown)['circuit.json']!).bench).toEqual([{ part: led, board: 0, col: 9, row: 'a', turn: 1 }, good].sort((p, q) => (p.part < q.part ? -1 : 1)));
+    for (const bench of [7, 'x', { a: 1 }, null]) {
+      const opened = openFiles(edit(files, 'circuit.json', (j) => (j.bench = bench)), defOf);
+      expect([opened.project.circuit.bench.size, opened.problems.length]).toEqual([0, 1]);
+    }
+  });
+
   it('open quickly when thousands of parts have no name', () => {
     const files = edit(filesOf(example().project), 'circuit.json', (c) => Object.assign(c, { wires: [], probes: [], junctions: [], parts: Array.from({ length: 20_000 }, (_, i) => ({ id: `p${i}`, type: 'resistor', x: i % 1000, y: 0 })) }));
     const start = process.cpuUsage();
@@ -129,9 +205,9 @@ describe('project files', () => {
     expect(process.cpuUsage(start).user / 1e6).toBeLessThan(5);
   }, 60_000);
 
-  it('never crash on strange content', () => {
-    fc.assert(
-      fc.property(fc.dictionary(fc.constantFrom('parts', 'wires', 'junctions', 'probes', 'x', '__proto__'), fc.jsonValue()), (body) => {
+  it('never crash on strange content', async () => {
+    await fc.assert(
+      fc.property(fc.dictionary(fc.constantFrom('parts', 'wires', 'junctions', 'probes', 'bench', 'x', '__proto__'), fc.jsonValue()), (body) => {
         const files = { ...filesOf(makeDoc().project), 'circuit.json': JSON.stringify({ ...body, formatVersion: 1, minReaderVersion: 1 }) };
         const { project, unknown } = openFiles(files, defOf);
         openFiles(filesOf(project, unknown), defOf);
@@ -174,7 +250,7 @@ describe('code in project files', () => {
   it('open without sketch.ino and say so, and keep two names that differ only in capitals', () => {
     const files = { ...filesOf(example().project), 'sketch/Pins.h': 'a', 'sketch/pins.h': 'b', 'Sketch/x.ino': 'not ours', 'notes.txt': 'not ours' };
     const { project, unknown, problems } = openFiles(files, defOf);
-    expect(problems).toEqual(['The code has no sketch.ino, which is the main file. Add it before you build.']);
+    expect(problems).toEqual(['The code has no main file, such as sketch.ino. Add one before you build.']);
     expect([...project.sketch]).toEqual([['Pins.h', 'a'], ['pins.h', 'b']]);
     expect(Object.keys(filesOf(project, unknown))).toEqual(['anu.json', 'circuit.json', 'sketch/Pins.h', 'sketch/pins.h']);
     // The main file can still be added, and then the rest works.
@@ -194,7 +270,9 @@ describe('a project saved by version 0.1.0, before there was code', () => {
     const files = await sample();
     const opened = openFiles(files, defOf);
     expect([opened.problems, opened.readOnly, opened.project.sketch.size]).toEqual([[], false, 0]);
-    expect(plain(new Doc(opened.project, defOf))).toEqual(plain(example()));
+    // Version 0.1.0 did not write the order in which the parts were added, and gets none put in.
+    const unnumbered = JSON.parse(JSON.stringify(plain(example()), (key, value: unknown) => (key === 'made' ? undefined : value)));
+    expect(plain(new Doc(opened.project, defOf))).toEqual(unnumbered);
     expect(filesOf(opened.project, opened.unknown)).toEqual(files);
   });
 

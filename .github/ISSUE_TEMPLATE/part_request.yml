@@ -1,0 +1,28 @@
+name: New part or board
+description: Ask for a component, module or board
+labels: [part]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Name and part number
+      placeholder: 74HC4017 decade counter
+    validations:
+      required: true
+  - type: input
+    id: sheet
+    attributes:
+      label: Link to the maker's data sheet
+      description: We only add values with a source.
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: What would you use it for?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to help?
+      options:
+        - label: I would like to add it myself

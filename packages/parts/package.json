@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@anu/boards": "0.1.0",
     "@anu/contract": "0.1.0"
   },
   "scripts": {

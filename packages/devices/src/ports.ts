@@ -2,6 +2,7 @@
 // opening a port restarts most boards.
 import { access, constants, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { Cli } from '@anu/build';
 
 /** Where the system shows its devices. Tests give folders of their own. */
 export interface System {
@@ -30,7 +31,8 @@ export interface UsbPort extends UsbDevice {
 
 /** Serial ports that USB devices make. The computer's own old serial ports (ttyS0…) are not boards. */
 const PORT = /^tty(USB|ACM)\d{1,3}$/;
-export const isPortId = (id: unknown): id is string => typeof id === 'string' && PORT.test(id);
+const WINDOWS_PORT = /^COM[1-9]\d{0,2}$/;
+export const isPortId = (id: unknown): id is string => typeof id === 'string' && (PORT.test(id) || WINDOWS_PORT.test(id));
 
 const plain = (text: string): string => text.replace(/[^A-Za-z0-9 ._+()/-]/g, '').trim().slice(0, 40);
 const hex = (text: string | undefined): number | undefined => (text !== undefined && /^[0-9a-fA-F]{4}\s*$/.test(text) ? Number.parseInt(text, 16) : undefined);
@@ -57,6 +59,25 @@ export async function usbPorts(system: System = LINUX): Promise<UsbPort[]> {
     }
   }
   return ports;
+}
+
+/**
+ * The same on Windows, where a port has no file to look at: arduino-cli asks Windows for its list, and opens none. Its
+ * answer is that of `board list --json` of arduino-cli 1.5.1. Tested with a made-up answer, not yet on Windows.
+ */
+export async function windowsPorts(cli: Pick<Cli, 'json'>): Promise<UsbPort[]> {
+  const found = (await cli.json(['board', 'list']))?.json?.detected_ports;
+  if (!Array.isArray(found)) return [];
+  const ports = found.flatMap((entry: unknown): UsbPort[] => {
+    const port = (entry as { port?: { address?: unknown; protocol?: unknown; properties?: Readonly<Record<string, unknown>> } } | null)?.port;
+    const number = (value: unknown): number | undefined => (typeof value === 'string' ? hex(value.replace(/^0x/i, '')) : undefined);
+    const [vid, pid] = [number(port?.properties?.vid), number(port?.properties?.pid)];
+    // Without USB numbers it is one of the computer's own ports, or a Bluetooth one.
+    if (port?.protocol !== 'serial' || typeof port.address !== 'string' || !WINDOWS_PORT.test(port.address) || vid === undefined || pid === undefined) return [];
+    const serial = port.properties?.serialNumber;
+    return [{ id: port.address, path: port.address, vid, pid, product: '', place: typeof serial === 'string' ? plain(serial) : '' }];
+  });
+  return ports.sort((p, q) => p.id.localeCompare(q.id, 'en', { numeric: true }));
 }
 
 /** Every USB device the computer sees, with or without a serial port. */

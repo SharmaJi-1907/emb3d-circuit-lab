@@ -1,6 +1,7 @@
-// The power switch and everything about time.
+// Run and Stop for the top bar, and everything about time for the status bar.
 import type { Commands } from '../app/commands.ts';
 import type { Live } from '../app/live.ts';
+import type { Run } from '../app/run.ts';
 import { attr, h, setText } from '../core/dom.ts';
 import { icon } from '../core/icons.ts';
 import { showTime } from '../logic/values.ts';
@@ -18,21 +19,43 @@ const SPEEDS = [
 const SLOW_AFTER = 1000;
 const EVERY = 80;
 
-export function runBar(live: Live, commands: Commands): HTMLElement {
-  const word = h('span', { class: 'power-word' });
-  const power = h('button', { type: 'button', class: 'power', role: 'switch', 'aria-label': 'Power', title: 'Switch the power on or off (P)', 'data-command': 'power', onclick: () => commands.run('power') }, icon('power'), word);
-  const speed = h('select', { class: 'field', onchange: () => live.setSpeed(Number(speed.value)) }, ...SPEEDS.map(([value, text]) => h('option', { value }, text)));
+/** The one big button of the window. Its word says what a click does; the switch behind it says whether the power is on. */
+export function runButton(live: Live, commands: Commands, run: Run): HTMLElement {
+  const word = h('span', { class: 'run-word' });
+  const picture = h('span', { class: 'run-icon' });
+  const el = h('button', { type: 'button', class: 'run', role: 'switch', title: 'Run or stop the simulation, with the program of its board (P)', 'data-command': 'power', onclick: () => commands.run('power') }, picture, word);
+  const state = (): void => {
+    const says = run.building ? 'Building…' : live.on ? 'Stop' : 'Run';
+    attr(el, 'aria-checked', String(live.on));
+    attr(el, 'data-building', run.building ? 'yes' : null);
+    // The name holds the word on the button, for people who speak to their computer, and "power", which is what the switch is.
+    attr(el, 'aria-label', run.building ? 'Building the program. Stop it: the power is off' : live.on ? 'Stop: the power is on' : 'Run: the power is off');
+    if (word.textContent !== says) picture.replaceChildren(icon(says === 'Run' ? 'play' : 'stop'));
+    setText(word, says);
+  };
+  live.stateChanged.on(state);
+  run.changed.on(state);
+  state();
+  return el;
+}
+
+/** What the simulation is doing, how fast, and how far it has come. */
+export function runStatus(live: Live): HTMLElement {
+  const word = h('span', { class: 'run-state' });
+  const speed = h('select', { class: 'field quiet', 'aria-label': 'Speed', title: 'How fast simulated time runs', onchange: () => live.setSpeed(Number(speed.value)) }, ...SPEEDS.map(([value, text]) => h('option', { value }, text)));
   speed.value = '1';
-  const time = h('output', { class: 'time', 'aria-label': 'Simulated time' });
+  const time = h('output', { class: 'time', 'aria-label': 'Simulated time', title: 'Simulated time' });
   // Said in full where there is room and to screen readers, and in two words where there is not.
   const slow = h('span', { class: 'slow', hidden: true });
   const slowShort = h('span', { class: 'slow-short', 'aria-hidden': 'true', hidden: true });
   let slowSince = 0;
   let lastShown = 0;
+  const el = h('div', { class: 'run-bar', role: 'group', 'aria-label': 'Simulation' }, word, speed, time, slow, slowShort);
 
   const state = (): void => {
-    attr(power, 'aria-checked', String(live.on));
-    setText(word, live.on ? 'Power is on' : 'Power is off');
+    const now = !live.on ? 'off' : live.paused ? 'paused' : 'running';
+    attr(el, 'data-state', now);
+    setText(word, now === 'off' ? 'Stopped' : now === 'paused' ? 'Paused' : 'Running');
     speed.value = String(live.speed);
     slowSince = 0;
     values();
@@ -60,15 +83,5 @@ export function runBar(live: Live, commands: Commands): HTMLElement {
     if (!live.frame?.running || performance.now() - lastShown > EVERY) values();
   });
   state();
-  return h(
-    'div',
-    { class: 'run-bar', role: 'group', 'aria-label': 'Power and time' },
-    power,
-    commands.button('pause'),
-    commands.button('reset'),
-    h('label', { class: 'inline' }, h('span', { class: 'word' }, 'Speed'), speed),
-    h('span', { class: 'inline' }, h('span', { class: 'word' }, 'Time'), time),
-    slow,
-    slowShort,
-  );
+  return el;
 }

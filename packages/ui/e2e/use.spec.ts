@@ -154,11 +154,15 @@ test('measure: volts beside the pointer, clips, the oscilloscope and a warning',
   await lab.command('scope-auto').click();
   await expect(page.getByLabel('Channel 1, volts for each square')).toHaveValue('2');
 
+  await lab.drawer('warnings');
   await expect(page.locator('.warnings')).toContainText('Nothing is wrong');
   await lab.click([0, 14]);
   await lab.click([0, 13]);
   await page.keyboard.press('Delete');
   await expect(page.locator('[data-code=no-ground]')).toContainText('Note');
+  // The tab and the status bar count it too.
+  await expect(page.locator('[data-drawer=warnings]')).toContainText('1');
+  await expect(page.locator('[data-status=warnings]')).toHaveText('1 warning');
   await expect(page.locator('[aria-live]')).toContainText('There is no ground');
 });
 
@@ -168,6 +172,8 @@ test('a warning picks its part', async ({ lab, page }) => {
   await lab.click([5, 0]);
   await page.getByLabel('Resistance').fill('10');
   await page.keyboard.press('Enter');
+  // Something dangerous opens the drawer by itself.
+  await expect(page.locator('#drawer-warnings')).toBeVisible();
   await page.getByRole('button', { name: /Danger, LED1/ }).click();
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('LED1');
 });
@@ -226,6 +232,9 @@ test('switches, buttons and sliders are used with a click and moved with a drag'
   await lab.click([12, -5]);
   const slider = page.getByRole('slider');
   await expect(slider).toBeFocused();
+  // The slider stands beside the part it moves, never over it.
+  const [knob, popup] = [await lab.at([12, -5]), (await page.locator('.slider-popup').boundingBox())!];
+  expect(knob.x < popup.x || knob.x > popup.x + popup.width || knob.y < popup.y || knob.y > popup.y + popup.height).toBe(true);
   await page.keyboard.press('End');
   await expect(page.getByLabel('Position', { exact: true })).toHaveValue('100');
   await page.keyboard.press('Home');

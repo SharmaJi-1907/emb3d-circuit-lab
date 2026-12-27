@@ -248,7 +248,7 @@ describe('a program file that is not what it should be', () => {
   it('reads or refuses 400 files with a few wrong bytes in what the reader reads', { timeout: 60_000 }, () => {
     const all = sections();
     const roll = dice(20261227);
-    const began = performance.now();
+    const began = process.cpuUsage();
     let [refused, read_] = [0, 0];
     for (let i = 0; i < 400; i++) {
       const copy = elf.slice();
@@ -261,8 +261,9 @@ describe('a program file that is not what it should be', () => {
     }
     expect(refused).toBeGreaterThan(20);
     expect(read_).toBeGreaterThan(20);
-    // The whole sample is read in a few hundredths of a second. A wrong byte must not make that minutes.
-    expect(performance.now() - began).toBeLessThan(30_000);
+    // The whole sample is read in a few hundredths of a second. A wrong byte must not make that minutes. Time of the
+    // processor, in microseconds: what else the computer does is not counted.
+    expect(process.cpuUsage(began).user).toBeLessThan(30_000_000);
   });
 });
 
@@ -290,7 +291,7 @@ describe('a build for debugging', () => {
     expect(second).toEqual([
       ...first!.slice(0, 10),
       join(b.home, 'build', 'debug'),
-      ...['compiler.c.extra_flags=-fno-lto -fno-var-tracking', 'compiler.cpp.extra_flags=-fno-lto -fno-var-tracking', 'compiler.S.extra_flags=-fno-lto', 'compiler.c.elf.extra_flags=-fno-lto'].flatMap((p) => ['--build-property', p]),
+      ...['compiler.c.extra_flags=-fno-lto -fno-var-tracking', 'compiler.cpp.extra_flags=-fno-lto -fno-var-tracking -U__OPTIMIZE__', 'compiler.S.extra_flags=-fno-lto', 'compiler.c.elf.extra_flags=-fno-lto'].flatMap((p) => ['--build-property', p]),
       '--',
       join(b.home, 'build', 'sketch'),
     ]);
@@ -334,7 +335,7 @@ describe('a build for debugging', () => {
 
   it('is a plain build for a board that cannot be debugged', async () => {
     expect(['arduino:avr:uno', 'arduino:avr:nano', 'arduino:avr:nano:cpu=atmega328old'].map(canDebug)).toEqual([true, true, true]);
-    expect(['esp32:esp32:esp32', 'rp2040:rp2040:rpipico', 'arduino:samd:mkr1000'].map(canDebug)).toEqual([false, false, false]);
+    expect(['arduino:avr:mega', 'arduino:avr:unowifi', 'esp32:esp32:esp32', 'rp2040:rp2040:rpipico', 'arduino:samd:mkr1000'].map(canDebug)).toEqual([false, false, false, false, false]);
     await b.plan({ compile: { out: await okJson(), hex: ':00000001FF\n' } });
     const result = ok(await b.tools.build(sketchOf({ 'sketch.ino': 'void setup() {}\nvoid loop() {}\n' }), 'esp32:esp32:esp32', { debug: true }));
     expect(result.debug).toBeUndefined();

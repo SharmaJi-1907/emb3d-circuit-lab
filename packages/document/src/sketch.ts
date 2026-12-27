@@ -2,8 +2,14 @@
 // all use these same rules, so a name that one of them accepts is never refused by another.
 
 export const SKETCH_FOLDER = 'sketch';
-/** The main file. The others can only exist beside it. */
+/** The main file of an Arduino program. */
 export const MAIN_SKETCH = 'sketch.ino';
+/**
+ * What a program can begin with. A project has one main file, and the others can only exist beside it. When there are
+ * two of these names, the first in this list is the main file: `main.cpp` beside a `sketch.ino` is an ordinary file.
+ */
+export const MAIN_FILES = [MAIN_SKETCH, 'main.c', 'main.cpp', 'main.S', 'main.py', 'main.rs'] as const;
+export type MainFile = (typeof MAIN_FILES)[number];
 export const MAX_SKETCH_FILES = 64;
 /** For one file, in bytes as UTF-8. */
 export const MAX_SKETCH_FILE_BYTES = 1024 * 1024;
@@ -11,8 +17,8 @@ export const MAX_SKETCH_FILE_BYTES = 1024 * 1024;
 export const MAX_SKETCH_BYTES = 8 * 1024 * 1024;
 
 const MAX_NAME = 63;
-// No folders, no hidden files, no spaces, and only the four kinds of file that arduino-cli builds.
-const NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(ino|h|c|cpp)$/;
+// No folders, no hidden files, no spaces, and only kinds of file that a program for a board is made of. `.S` has a capital: the compiler takes `.s` for something else.
+const NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(ino|h|c|cpp|S|py|rs)$/;
 /** arduino-cli puts all the .ino files together in a file of this name, over the user's own. */
 const MADE_BY_BUILD = `${MAIN_SKETCH}.cpp`;
 // Windows cannot make a file with one of these names, whatever comes after the first dot.
@@ -23,6 +29,18 @@ export const isTakenName = (name: string): boolean => name.toLowerCase() === MAD
 
 export const isSketchName = (name: unknown): name is string =>
   typeof name === 'string' && name.length <= MAX_NAME && NAME.test(name) && !name.includes('..') && !isTakenName(name);
+
+/** The file a program begins with, or undefined when there is none. */
+export function mainOf(names: Iterable<string>): MainFile | undefined {
+  const all = new Set(names);
+  return MAIN_FILES.find((name) => all.has(name));
+}
+
+/** Version 1 of the format knew only `sketch.ino` with .ino, .h, .c and .cpp files beside it. An Anu of that time would leave the other files out. */
+export function needsVersion2(names: Iterable<string>): boolean {
+  const all = [...names];
+  return all.some((name) => /\.(S|py|rs)$/.test(name)) || (all.length > 0 && !all.includes(MAIN_SKETCH));
+}
 
 /** A code file's name among the project's files. */
 export const sketchPath = (name: string): string => `${SKETCH_FOLDER}/${name}`;

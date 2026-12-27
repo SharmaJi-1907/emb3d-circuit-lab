@@ -1,6 +1,7 @@
 // The serial monitor, through `arduino-cli monitor`: what the board sends comes out, what the user types goes in.
 import type { CodeEvent, Outcome } from '@anu/contract';
 import { NO_TOOLS, type Cli, type Running } from '@anu/build';
+import { Flow } from './flow.ts';
 import type { UsbPort } from './ports.ts';
 
 /** The speeds `arduino-cli monitor --describe` lists for a serial port (arduino-cli 1.5.1, serial-monitor 0.15.0). */
@@ -8,64 +9,87 @@ export const BAUDS: readonly number[] = [300, 600, 750, 1200, 2400, 4800, 9600, 
 
 /** A port that cannot be opened says so at once. One that is still open after this long is taken as open. */
 const OPEN_AFTER_MS = 600;
-/** Text is passed on in pieces this far apart, so that a board that never stops talking does not flood the window. */
-const EVERY_MS = 40;
-const MAX_WAITING = 256 * 1024;
-const SKIPPED = '\n[Some text was skipped: the board sends faster than Anu can show it.]\n';
+
+interface Open {
+  readonly port: string;
+  readonly running: Running;
+  ours: boolean;
+  opened: boolean;
+}
+
+/** What came from the helper while the port opens. */
+interface Heard {
+  said: string;
+  first: (() => void) | undefined;
+}
 
 export class Monitor {
   private readonly cli: Cli;
   private readonly tell: (event: CodeEvent) => void;
   private readonly hide: (text: string) => string;
-  private now: { readonly port: string; readonly running: Running; ours: boolean; opened: boolean } | undefined;
-  private waiting: string[] = [];
-  private size = 0;
-  private skipped = false;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private now: Open | undefined;
+  /** The helper is being started and can't be stopped yet. */
+  private starting: { readonly port: string; readonly done: Promise<Open | undefined> } | undefined;
+  private readonly flow: Flow;
 
-  constructor(cli: Cli, tell: (event: CodeEvent) => void, hide: (text: string) => string) {
+  private readonly openAfter: number;
+
+  constructor(cli: Cli, tell: (event: CodeEvent) => void, hide: (text: string) => string, openAfter = OPEN_AFTER_MS) {
     this.cli = cli;
     this.tell = tell;
     this.hide = hide;
+    this.openAfter = openAfter;
+    this.flow = new Flow(tell);
   }
 
-  /** The `Port.id` that is open, if one is. */
+  /** The `Port.id` that is open or just opening, if one is. */
   get port(): string | undefined {
-    return this.now?.port;
+    return this.now?.port ?? this.starting?.port;
   }
 
-  async open(port: UsbPort, baud: number): Promise<Outcome> {
-    await this.close();
-    let said = '';
-    let first: (() => void) | undefined;
+  /** `whyNot` is asked at the very last moment: a reason means that the port stays closed. */
+  async open(port: UsbPort, baud: number, whyNot: () => string | undefined): Promise<Outcome> {
+    do await this.close(); while (this.port !== undefined);
+    const reasonNot = whyNot();
+    if (reasonNot !== undefined) return { ok: false, text: reasonNot };
+    const heard: Heard = { said: '', first: undefined };
+    const done = this.start(port, baud, heard);
+    this.starting = { port: port.id, done };
+    const mine = await done.finally(() => (this.starting = undefined));
+    if (!mine) return { ok: false, text: NO_TOOLS };
+    const opened = await Promise.race([
+      mine.running.done.then(() => false),
+      new Promise<true>((resolve) => {
+        heard.first = () => resolve(true);
+        setTimeout(() => resolve(true), this.openAfter).unref();
+      }),
+    ]);
+    heard.first = undefined;
+    mine.opened = opened;
+    if (opened) return { ok: true };
+    return { ok: false, text: mine.ours ? 'The serial monitor was closed before it was open.' : reason(this.hide(heard.said)) };
+  }
+
+  private async start(port: UsbPort, baud: number, heard: Heard): Promise<Open | undefined> {
     const running = await this.cli.run(['monitor', '--no-color', '--quiet', '--port', port.path, '--protocol', 'serial', '--config', `baudrate=${baud}`], {
       input: true,
       onOut: (text) => {
-        this.take(text);
-        first?.();
+        this.flow.take(text);
+        heard.first?.();
       },
-      onErr: (text) => void (said = `${said}${text}`.slice(-2000)),
+      onErr: (text) => void (heard.said = `${heard.said}${text}`.slice(-2000)),
     });
-    if (!running) return { ok: false, text: NO_TOOLS };
-    const mine = { port: port.id, running, ours: false, opened: false };
+    if (!running) return undefined;
+    const mine: Open = { port: port.id, running, ours: false, opened: false };
     this.now = mine;
     void running.done.then((ended) => {
       if (this.now !== mine) return;
       this.now = undefined;
-      this.flush();
+      this.flow.flush();
       // Closed by the board or the system, not by the user. A port that never opened is told as the answer to `open`.
-      if (!mine.ours && mine.opened) this.tell({ type: 'serial-closed', text: reason(this.hide(ended.failed ?? said)) });
+      if (!mine.ours && mine.opened) this.tell({ type: 'serial-closed', text: reason(this.hide(ended.failed ?? heard.said)) });
     });
-    const opened = await Promise.race([
-      running.done.then(() => false),
-      new Promise<true>((resolve) => {
-        first = () => resolve(true);
-        setTimeout(() => resolve(true), OPEN_AFTER_MS).unref();
-      }),
-    ]);
-    first = undefined;
-    mine.opened = opened;
-    return opened ? { ok: true } : { ok: false, text: reason(this.hide(said)) };
+    return mine;
   }
 
   write(text: string): void {
@@ -74,36 +98,16 @@ export class Monitor {
 
   /** `because` is told to the window when it was not the user who closed it. */
   async close(because?: string): Promise<void> {
+    // One that is just starting is waited for: else it would open the port after it was closed.
+    await this.starting?.done;
     const open = this.now;
     if (!open) return;
     open.ours = true;
     this.now = undefined;
     open.running.stop();
     await open.running.done;
-    this.flush();
+    this.flow.flush();
     if (because !== undefined) this.tell({ type: 'serial-closed', text: because });
-  }
-
-  private take(text: string): void {
-    this.waiting.push(text);
-    this.size += text.length;
-    // The newest text is what the user wants to see, so the oldest goes.
-    while (this.size > MAX_WAITING && this.waiting.length > 1) {
-      this.size -= this.waiting.shift()!.length;
-      this.skipped = true;
-    }
-    this.timer ??= setTimeout(() => this.flush(), EVERY_MS);
-  }
-
-  private flush(): void {
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    if (!this.waiting.length) return;
-    const text = `${this.skipped ? SKIPPED : ''}${this.waiting.join('')}`;
-    this.waiting = [];
-    this.size = 0;
-    this.skipped = false;
-    this.tell({ type: 'serial', text });
   }
 }
 

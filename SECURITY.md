@@ -1,15 +1,15 @@
 # Security policy
 
-## Reporting a problem
+## Report a problem
 
-If you find a security problem in Anu (for example, a project file that runs code or reads other files when it is opened), **please don't open a public issue**. Instead, report it privately through GitHub: **Security → Report a vulnerability** on this repository.
+Please **do not open a public issue** for a security problem, for example a project file that runs code or reads other files when it is opened. Report it privately on GitHub: **Security → Report a vulnerability**.
 
-Please include what you found, the steps to reproduce it, and what an attacker could do with it. You'll get a reply as soon as possible, and credit in the changelog if you want it.
+Tell us what you found, how to repeat it, and what an attacker could do with it. We will answer as soon as we can, and name you in the changelog if you like.
 
 ## Supported versions
 
-Only the newest version is supported. Anu has no release yet.
+Only the newest version is supported. Anu has not been released yet.
 
-## How the project stays safe
+## How Anu stays safe
 
-The rules the code follows are in [docs/rules/SECURITY_RULES.md](docs/rules/SECURITY_RULES.md).
+The rules that the code follows are in [docs/rules/SECURITY_RULES.md](docs/rules/SECURITY_RULES.md).

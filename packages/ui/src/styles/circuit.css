@@ -1,26 +1,25 @@
-/* The circuit lab. Columns: parts, page, details. The oscilloscope and the warnings are below the page. */
+/* The Design screen. Columns: the parts panel, then the work: tool row, the views (schematic, divider, 3D breadboard)
+   with the part card floating over them, and the drawer with the instruments. */
 .circuit {
   display: grid;
-  grid-template: auto minmax(0, 1fr) auto / 216px minmax(0, 1fr) 304px;
-  grid-template-areas:
-    'tools tools tools'
-    'library page details'
-    'library bottom bottom';
+  grid-template-columns: var(--panel-width) minmax(0, 1fr);
+}
+
+.work {
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
 }
 
 .tool-row {
   display: flex;
-  grid-area: tools;
   align-items: center;
-  gap: 14px;
-  padding: 6px 12px;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 10px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
-}
-
-.tool-row .tools + .tools {
-  padding-left: 12px;
-  border-left: 1px solid var(--border);
 }
 
 .panel-head {
@@ -30,49 +29,41 @@
   min-height: 34px;
 }
 
-/* Power and time */
+/* Time, in the status bar */
 
 .run-bar {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
 
-.power {
+.run-state {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-width: 158px;
-  height: 42px;
-  padding: 0 16px;
+  gap: 7px;
+}
+
+/* The dot is filled while it runs, a ring while it is paused, and grey while it is stopped: a shape and not only a colour. */
+.run-state::before {
+  width: 8px;
+  height: 8px;
   border: 2px solid var(--border-strong);
-  border-radius: 21px;
-  background: var(--bg-raised);
-  font-size: var(--size-big);
-  font-weight: 700;
-  white-space: nowrap;
+  border-radius: 50%;
+  content: '';
 }
 
-.power .icon {
-  width: 24px;
-  height: 24px;
-  stroke-width: 2.4;
-}
-
-.power:hover {
-  background: var(--bg-hover);
-}
-
-.power[aria-checked='true'] {
+[data-state='running'] .run-state::before {
   border-color: var(--good);
   background: var(--good);
-  color: var(--on-good);
+}
+
+[data-state='paused'] .run-state::before {
+  border-color: var(--warn);
 }
 
 .time {
-  min-width: 76px;
+  min-width: 52px;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -88,7 +79,7 @@
   display: none;
 }
 
-/* Not wide enough for the whole sentence beside the tools: two words are shown, and the sentence is still read aloud. */
+/* Not wide enough for the whole sentence: two words are shown, and the sentence is still read aloud. */
 @media (max-width: 1700px) {
   .slow {
     position: absolute;
@@ -103,74 +94,286 @@
   }
 }
 
-/* The speeds and the time say what they are, so their words make room. They are still read aloud. */
-@media (max-width: 1500px) {
-  .run-bar .word {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
 /* Parts */
 
 .library {
   display: flex;
-  grid-area: library;
   flex-direction: column;
-  gap: 8px;
   min-height: 0;
-  padding: 8px 0 0 12px;
   border-right: 1px solid var(--border);
   background: var(--bg-panel);
 }
 
 .library .search {
-  margin-right: 12px;
+  margin: 10px 10px 8px;
+}
+
+.library .search .field {
+  height: 32px;
+  border-color: var(--border);
+}
+
+.library .search .field:hover {
+  border-color: var(--border-strong);
+}
+
+/* One row that scrolls sideways, so that the tiles keep the room. Its ends fade where there is more. */
+.chips {
+  display: flex;
+  gap: 2px;
+  margin: 0 10px;
+  padding-bottom: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  --fade-start: black;
+  --fade-end: black;
+  mask-image: linear-gradient(to right, var(--fade-start), black 28px, black calc(100% - 28px), var(--fade-end));
+}
+
+.chips[data-more~='start'] {
+  --fade-start: transparent;
+}
+
+.chips[data-more~='end'] {
+  --fade-end: transparent;
+}
+
+.chip-row {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+
+.chip-step {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--text-soft);
+}
+
+.chip-step:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.chip-step .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.chip-step.back {
+  left: 4px;
+}
+
+.chip-step.on {
+  right: 4px;
+}
+
+.chip {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: var(--size-small);
+  transition: background var(--quick);
+}
+
+.chip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--bg-active);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .library .scroll {
   flex: 1;
-  padding: 0 12px 12px 0;
-}
-
-.library section {
-  margin-top: 10px;
+  /* The scrollbar stands in the space on the right. */
+  padding: 4px 0 12px 6px;
 }
 
 .library h3 {
-  margin-bottom: 4px;
+  margin: 10px 2px 4px;
   color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.library .none {
+  margin-top: 12px;
+}
+
+.parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 2px;
 }
 
 .part {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
   width: 100%;
-  min-height: 48px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
+  height: 100%;
+  padding: 4px 1px 7px;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
-  text-align: left;
+  font-size: var(--size-tiny);
+  line-height: 1.25;
+  text-align: center;
   cursor: grab;
   touch-action: none;
   user-select: none;
+  transition: background var(--quick);
 }
 
 .part:hover {
-  border-color: var(--border-strong);
   background: var(--bg-hover);
+}
+
+.part:active {
+  background: var(--bg-active);
+  cursor: grabbing;
+}
+
+.part:focus-visible {
+  outline-offset: -2px;
+}
+
+.part-picture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1.2;
+}
+
+.part-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.part-picture .symbol {
+  width: 52px;
+  height: 40px;
+  color: var(--text-soft);
+}
+
+.part-name {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.part-tip {
+  position: fixed;
+  z-index: 6;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 232px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-big);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-card);
+  pointer-events: none;
+}
+
+.part-tip span {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.part-tip .part-tip-how {
+  color: var(--text-faint);
+}
+
+/* The views */
+
+.views {
+  --card-width: 300px;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--share, 44%) 5px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.views:not([data-view='both']) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.divider {
+  position: relative;
+  z-index: 2;
+  border-inline: 2px solid transparent;
+  background: var(--border) content-box;
+  background-clip: content-box;
+  cursor: col-resize;
+  touch-action: none;
+  transition: background-color var(--quick);
+}
+
+.divider:hover,
+.divider:focus-visible {
+  background-color: var(--accent);
+  outline: none;
+}
+
+.bench-place {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 40%, var(--stage-1), var(--stage-2));
+}
+
+.bench-place > * {
+  position: absolute;
+  inset: 0;
+}
+
+/* Small tools that float over a view. */
+.page-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-small);
+}
+
+.page-tools .tool {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 4px;
 }
 
 /* The page */
 
 .page-area {
   position: relative;
-  grid-area: page;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -300,88 +503,6 @@
   accent-color: var(--accent);
 }
 
-.invitation {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  width: min(690px, calc(100% - 24px));
-  max-height: calc(100% - 16px);
-  padding: 16px 22px 20px;
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-big);
-  background: var(--bg-panel);
-  text-align: center;
-  transform: translate(-50%, -50%);
-}
-
-.invitation h2 {
-  font-size: 20px;
-}
-
-/* The groups of examples: one is shown at a time. */
-.group-tabs {
-  display: flex;
-  gap: 4px;
-  margin-top: 4px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-big);
-  background: var(--bg);
-}
-
-.group-tab {
-  min-height: 30px;
-  padding: 2px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-soft);
-  white-space: nowrap;
-}
-
-.group-tab:hover {
-  background: var(--bg-hover);
-}
-
-/* Chosen: a frame and heavier letters, not only another colour. */
-.group-tab[aria-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
-  font-weight: 700;
-}
-
-.examples {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-}
-
-.example {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 1px;
-  width: 100%;
-  height: 100%;
-  padding: 7px 11px;
-  border-color: var(--border);
-  background: var(--bg-raised);
-  text-align: left;
-  white-space: normal;
-}
-
-.example .about {
-  font-size: 13px;
-  line-height: 1.35;
-}
-
 .text-list {
   position: absolute;
   inset: 0;
@@ -423,30 +544,102 @@
   text-decoration: underline;
 }
 
-/* Details */
+/* The card of what is picked */
 
 .inspector {
-  grid-area: details;
-  min-height: 0;
-  border-left: 1px solid var(--border);
+  position: absolute;
+  z-index: 3;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  width: var(--card-width);
+  /* The buttons in the top corner of the page and of the breadboard stay free. */
+  max-height: calc(100% - 70px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-big);
   background: var(--bg-panel);
+  box-shadow: var(--shadow-card);
 }
 
 .inspector > .scroll {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 10px;
-  height: 100%;
-  padding: 10px 14px 16px;
+  min-width: 0;
+  padding: 11px 12px 12px;
 }
 
 .inspector .scroll > * {
   flex: none;
 }
 
-.part-head {
+/* While a part is being put down, a wire drawn or anything dragged, the card is not in the way: the page under it can be used. */
+.views:has(.page-live:not([data-mode='idle'])) > .inspector {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.card-head {
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.card-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-head h2 {
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.card-head p {
+  margin-top: 2px;
+  font-size: var(--size-small);
+}
+
+.card-head .button {
+  margin: -4px -5px 0 0;
+}
+
+.card-head .button + .button {
+  margin-left: -4px;
+}
+
+/* Folded: only the name is left, and the drawing under the card is free. */
+.inspector[data-folded] .scroll > :not(.card-head),
+.inspector[data-folded] .card-head p {
+  display: none;
+}
+
+.card-body,
+.card-pane {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
+}
+
+.card-tabs {
+  display: flex;
+}
+
+.card-tabs .segment {
+  flex: 1;
+  padding: 0 6px;
+}
+
+.inspector label {
+  color: var(--text-soft);
+  font-size: var(--size-small);
+}
+
+.inspector h3 {
+  margin-top: 2px;
+  color: var(--text-soft);
+  font-size: var(--size-small);
 }
 
 .with-unit {
@@ -468,32 +661,49 @@
 }
 
 .measured {
-  padding: 8px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-raised);
 }
 
-.readings > div {
+.measured h3 {
+  margin: 0 0 4px;
+}
+
+.readings > div,
+.facts > div {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
+  padding: 2px 0;
 }
 
-.readings dt {
+.readings dt,
+.facts dt {
   color: var(--text-soft);
 }
 
 .readings dd {
-  font-size: 18px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.readings dd.two {
-  font-size: 14px;
-  white-space: nowrap;
+.facts dd {
+  font-weight: 600;
+  text-align: right;
+}
+
+.facts sup {
+  margin-left: 2px;
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.facts.limits dd {
+  color: var(--danger);
 }
 
 .buttons {
@@ -505,19 +715,54 @@
 .pins {
   width: 100%;
   border-collapse: collapse;
+  font-size: var(--size-small);
 }
 
 .pins th,
 .pins td {
-  padding: 4px 6px 4px 0;
+  padding: 5px 6px 5px 0;
   border-bottom: 1px solid var(--border);
+  font-weight: 400;
   text-align: left;
   vertical-align: top;
 }
 
+.pins tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+
 .pins thead th {
   color: var(--text-soft);
-  font-weight: 400;
+  white-space: nowrap;
+}
+
+.pin-name {
+  margin-right: 6px;
+  font-weight: 650;
+}
+
+.role {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: var(--radius-small);
+  background: var(--bg-active);
+  font-size: var(--size-tiny);
+  white-space: nowrap;
+}
+
+.role.power {
+  background: var(--danger-soft);
+}
+
+.role.input,
+.role.output,
+.role.both {
+  background: var(--accent-soft);
+}
+
+.pin-about {
+  display: block;
+  margin-top: 2px;
 }
 
 .pins .figure {
@@ -543,35 +788,110 @@
   color: var(--warn);
 }
 
+.sources {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--size-small);
+}
+
+.sources li + li {
+  margin-top: 4px;
+}
+
 .url {
   display: block;
   color: var(--text-soft);
+  font-size: var(--size-small);
   overflow-wrap: anywhere;
+  user-select: all;
 }
 
-.tips {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+/* The drawer: oscilloscope, serial monitor, warnings */
 
-.tips dt {
-  font-weight: 650;
-}
-
-.tips dd {
-  color: var(--text-soft);
-}
-
-/* Oscilloscope and warnings */
-
-.bottom {
-  display: grid;
-  grid-area: bottom;
-  grid-template-columns: minmax(0, 1fr) 304px;
-  height: 236px;
+.drawer {
+  min-width: 0;
   border-top: 1px solid var(--border);
   background: var(--bg-panel);
+}
+
+.drawer-tabs {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 8px;
+}
+
+.drawer-list {
+  display: flex;
+  gap: 2px;
+}
+
+.drawer-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-soft);
+  white-space: nowrap;
+  transition: background var(--quick);
+}
+
+.drawer-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.drawer-tab[aria-selected='true'] {
+  background: var(--bg-hover);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.drawer-tab[data-level='danger'] .icon {
+  color: var(--danger);
+}
+
+.drawer-tab[data-level='warn'] .icon {
+  color: var(--warn);
+}
+
+.drawer-note:not(:empty) {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--bg-active);
+  font-size: var(--size-tiny);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.drawer-pane {
+  height: 212px;
+  min-height: 0;
+}
+
+.drawer-pane > * {
+  height: 100%;
+}
+
+.drawer-serial {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 12px 10px;
+}
+
+/* The monitor itself keeps the look it has on the Code screen; here it only gets its room. */
+.drawer-serial > .serial {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
 }
 
 .scope {
@@ -579,9 +899,17 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding: 4px 12px 10px;
+  padding: 0 12px 10px;
 }
 
+/* The tab already says what this is. */
+.scope .panel-head h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .scope .number {
   width: 58px;
 }
@@ -689,24 +1017,13 @@
 .warnings {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   min-height: 0;
-  padding: 4px 6px 8px 14px;
-  border-left: 1px solid var(--border);
+  padding: 0 6px 10px 12px;
 }
 
 .warnings .scroll {
   flex: 1;
-}
-
-.count:not(:empty) {
-  min-width: 22px;
-  padding: 0 6px;
-  border-radius: 11px;
-  background: var(--warn);
-  color: var(--bg);
-  font-weight: 700;
-  text-align: center;
+  padding-right: 6px;
 }
 
 .warnings-list li + li {
@@ -746,40 +1063,26 @@ button.warning:hover {
   filter: brightness(1.08);
 }
 
+/* Beside the schematic the 3D view is narrow: the card takes less of it. */
+@media (max-width: 1500px) {
+  .views[data-view='both'] {
+    --card-width: 260px;
+  }
+}
+
 /* A 1366 × 768 window at 125 %, or anything else that is tight. */
 @media (max-width: 1240px) {
-  .circuit {
-    grid-template-columns: 184px minmax(0, 1fr) 272px;
-  }
-
-  .bottom {
-    grid-template-columns: minmax(0, 1fr) 230px;
-  }
-
-  .tool-row {
-    gap: 8px;
-  }
-
-  .run-bar {
-    gap: 4px;
-  }
-
-  .run-bar .tool span {
-    display: none;
-  }
-
-
-  .power {
-    min-width: 146px;
-  }
-
   .scope-body {
     grid-template-columns: minmax(0, 1fr) 372px;
+  }
+
+  .views {
+    --card-width: 272px;
   }
 }
 
 @media (max-height: 680px) {
-  .bottom {
+  .drawer-pane {
     height: 200px;
   }
 
@@ -789,32 +1092,5 @@ button.warning:hover {
 
   .channel {
     padding-block: 2px;
-  }
-}
-
-/* A low window: the examples show their names only, so that a whole group fits without scrolling. */
-@media (max-height: 680px) {
-  .invitation {
-    gap: 7px;
-    padding: 10px 16px 12px;
-  }
-
-  .examples {
-    grid-template-columns: repeat(3, auto);
-    gap: 6px;
-  }
-
-  .example {
-    min-height: 32px;
-    padding: 3px 10px;
-    white-space: nowrap;
-  }
-
-  .example .about {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }

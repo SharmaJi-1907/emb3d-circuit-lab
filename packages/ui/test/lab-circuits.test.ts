@@ -1,18 +1,22 @@
-// The ten lab circuits of the plan, as the user gets them: built with the same commands, then simulated and compared with a
+// The examples. First the ten lab circuits of the plan, as the user gets them: built with the same commands, then simulated and compared with a
 // formula or with ngspice (the decks are in packages/sim/test/ngspice). The limits come from the plan and were set before the first run:
 // 1 % for resistors, 2 % for timing and gain, 3 % with diodes, transistors or coils.
 //
-// The examples with a board run their real programs: each .hex in test/programs was built from the example's code with
-// arduino-cli (see build.ts there).
+// The examples with an Arduino run their real programs: each .hex in test/programs was built from the example's code with
+// arduino-cli (see build.ts there). Those in Python run on the MicroPython of the simulated Pico.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { netsOf } from '@anu/document';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { programOf } from '../../sim/src/program.ts';
-import { lost, Lab, near, Quick, type NamedNetlist } from '../../sim/test/helpers.ts';
+import type { PropValue, Shown } from '@anu/contract';
+import { lost, Lab, near, Quick, readAsset, type NamedNetlist } from '../../sim/test/helpers.ts';
 import { buildExample, EXAMPLES } from '../src/app/examples.ts';
 import { defOf, newEditor } from './helpers.ts';
 import builtFrom from './programs/built-from.json' with { type: 'json' };
+
+// On a busy computer these long runs need more than the usual 5 s. How long they take says nothing about the circuits.
+vi.setConfig({ testTimeout: 60_000 });
 
 /** The netlist of an example. Its nets are named after their pins, such as `led.a`. */
 function drawn(id: string): NamedNetlist {
@@ -26,7 +30,8 @@ const lab = (id: string): Quick => new Quick(drawn(id));
 
 /** The built program of an example with a board, as Intel HEX text. */
 const hex = (id: string): string => readFileSync(new URL(`./programs/${id}.hex`, import.meta.url), 'utf8');
-const withBoard = EXAMPLES.filter((x) => x.code !== undefined);
+const withArduino = EXAMPLES.filter((x) => x.code !== undefined && x.file === undefined);
+const inPython = EXAMPLES.filter((x) => x.file === 'main.py');
 /** An example with a board, running its program. `props` changes a part first, as a user's hand would. */
 function running(id: string, props: Record<string, Record<string, number>> = {}): Quick {
   const list = drawn(id);
@@ -122,8 +127,8 @@ describe('the examples with a board, running their real programs', () => {
   afterEach(() => void vi.useRealTimers());
 
   it('have a program that was built from the code they show', () => {
-    expect(withBoard.map((x) => x.id).sort()).toEqual(Object.keys(builtFrom).sort());
-    for (const x of withBoard) {
+    expect(withArduino.map((x) => x.id).sort()).toEqual(Object.keys(builtFrom).sort());
+    for (const x of withArduino) {
       const now = createHash('sha256').update(x.code!).digest('hex');
       expect(now, `the code of ${x.id} changed: run node packages/ui/test/programs/build.ts`).toBe(builtFrom[x.id as keyof typeof builtFrom]);
     }
@@ -179,15 +184,242 @@ describe('the examples with a board, running their real programs', () => {
   });
 });
 
+/** The netlist of an example with some values of its parts changed, as a user's hand would. */
+function changed(id: string, props: Record<string, Record<string, PropValue>>): NamedNetlist {
+  const list = drawn(id);
+  return { ...list, parts: list.parts.map((p) => ({ ...p, props: { ...p.props, ...props[p.id] } })) };
+}
+const shown = (made: Lab, part: string): Shown => made.frame.shown.find((s) => s.part === part)!;
+const lit = (made: Lab, part: string): number[] => [...shown(made, part).dots].flatMap((dot, i) => (dot > 40 ? [i] : []));
+
+describe('the logic chips and the light sensor', () => {
+  /** What an LED takes that is plainly on, and one that is off. */
+  const isOn = (amps: number): boolean => {
+    expect(amps > 0.003 ? amps : Math.abs(amps), 'neither on nor off').not.toBeCloseTo(0.0015, 3);
+    return amps > 0.003;
+  };
+
+  it('memory: a short press sets the LED, another button clears it, and in between it stays as it was', () => {
+    const c = lab('memory');
+    const press = (id: string | null): boolean => {
+      c.bench.press(new Set(id ? [id] : []));
+      return isOn(c.run(0.05).amps('led'));
+    };
+    for (let round = 0; round < 2; round++) {
+      expect(press('off')).toBe(false);
+      expect(press(null)).toBe(false);
+      expect(press('on')).toBe(true);
+      expect(press(null)).toBe(true);
+      expect(press('on')).toBe(true);
+      expect(press(null)).toBe(true);
+    }
+    // The 74HC00 gives about 5 V less what its own output keeps, the green LED takes about 2 V.
+    expect(c.amps('led')).toBeGreaterThan(0.005);
+    expect(c.amps('led')).toBeLessThan(0.0075);
+  });
+
+  it('counter: the four LEDs count up by one at every beat, 0 follows 15, and the beat is that of the 555 (4 %)', () => {
+    const c = lab('counter').run(1);
+    const step = 0.005;
+    const seen: { at: number; count: number }[] = [];
+    for (let k = 0; k < 11 / step; k++) {
+      c.run(step);
+      const count = ['one', 'two', 'four', 'eight'].reduce((sum, id, bit) => sum + (c.amps(id) > 0.003 ? 1 << bit : 0), 0);
+      if (seen.at(-1)?.count !== count) seen.push({ at: k * step, count });
+    }
+    expect(seen.length).toBeGreaterThan(17);
+    seen.slice(1).forEach(({ count }, i) => expect(count).toBe((seen[i]!.count + 1) % 16));
+    expect(new Set(seen.map((x) => x.count)).size).toBe(16);
+    // The datasheet's formula for a 555: ln 2 × (R1 + 2 R2) × C.
+    near((seen.at(-1)!.at - seen[1]!.at) / (seen.length - 2), Math.LN2 * (10_000 + 2 * 33_000) * 1e-5, 0.04);
+  });
+
+  it('night: the LED is dark in a lit room and shines in the dark', () => {
+    const at = (light: number): number => new Quick(changed('night', { light: { light } })).run(0.05).amps('led');
+    expect(Math.abs(at(200))).toBeLessThan(1e-5);
+    expect(at(2)).toBeGreaterThan(0.005);
+    // In full darkness the transistor is on, and the resistor alone sets the current: 9 V less a yellow LED and the transistor.
+    near(at(0.1), (9 - 2) / 470, 0.08);
+  });
+});
+
+describe('the examples with chips and modules, running their real programs', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  function started(id: string, props: Record<string, Record<string, PropValue>> = {}): Lab {
+    const made = new Lab(changed(id, props));
+    made.tell({ type: 'program', part: 'uno', hex: hex(id) });
+    return made;
+  }
+  /** Runs on until `there` holds, for so many seconds of circuit time at most. */
+  function until(made: Lab, there: () => boolean, most: number): void {
+    for (let t = 0; t < most && !there(); t += 0.02) made.run(0.02);
+    expect(there(), `after ${made.frame.time.toFixed(2)} s; the program said: ${made.said('uno')}`).toBe(true);
+  }
+
+  it('traffic light: red 3 s, green 3 s, yellow 1 s, never two at once', { timeout: 60_000 }, () => {
+    const c = running('uno-traffic');
+    const step = 0.02;
+    const seen: { at: number; on: string }[] = [];
+    for (let k = 0; k < 8 / step; k++) {
+      c.run(step);
+      const on = ['red', 'yellow', 'green'].filter((id) => c.amps(id) > 0.005).join();
+      if (seen.at(-1)?.on !== on) seen.push({ at: k * step, on });
+    }
+    expect(seen.map((x) => x.on)).toEqual(['red', 'green', 'yellow', 'red']);
+    [3, 3, 1].forEach((seconds, i) => expect(Math.abs(seen[i + 1]!.at - seen[i]!.at - seconds)).toBeLessThan(0.05));
+  });
+
+  it('digit: shows 0 to 9 one after the other, each with its own segments', { timeout: 60_000 }, () => {
+    const made = started('uno-digit');
+    // a to g of every digit, as printed in any book about these displays.
+    const DIGITS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+    const now = (): string => lit(made, 'digit').map((i) => 'abcdefg.'[i]).join('');
+    const seen: string[] = [];
+    for (let t = 0; t < 7.8; t += 0.05) {
+      made.run(0.05);
+      if (seen.at(-1) !== now()) seen.push(now());
+    }
+    expect(seen.slice(seen.indexOf('abcdef')).slice(0, 11)).toEqual([...DIGITS, 'abcdef']);
+  });
+
+  it('running light: one light at a time, up and down again', { timeout: 60_000 }, () => {
+    const made = started('uno-chaser');
+    const seen: string[] = [];
+    // A frame shows the average of its time, so one in which the light moves on shows both places. Each place stays for five looks.
+    let before = '';
+    for (let t = 0; t < 1.8; t += 0.02) {
+      made.run(0.02);
+      const now = lit(made, 'bar').join();
+      if (now && now === before && seen.at(-1) !== now) seen.push(now);
+      before = now;
+    }
+    expect(seen.slice(0, 15)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0].map(String));
+  });
+
+  it('distance: the serial monitor says how far it is, also after it moved', { timeout: 60_000 }, () => {
+    for (const distance of [30, 120]) {
+      const made = started('uno-distance', { sensor: { distance } });
+      until(made, () => /^\d+ cm\r\n/m.test(made.said('uno')), 2);
+      const [, cm] = /^(\d+) cm\r/m.exec(made.said('uno'))!;
+      expect(Math.abs(Number(cm) - distance)).toBeLessThanOrEqual(distance * 0.02 + 1);
+    }
+  });
+
+  it('thermometer: the display says Hello! and the temperature of the sensor', { timeout: 60_000 }, () => {
+    // Each letter is 5 dots wide and 8 high. The same picture for the same letter, and the digits as the HD44780 has them.
+    const letter = (made: Lab, line: number, column: number): string => {
+      const { wide, dots } = shown(made, 'display');
+      return Array.from({ length: 7 }, (_, y) => Array.from({ length: 5 }, (_, x) => (dots[(8 * line + y) * wide + 5 * column + x]! > 100 ? '#' : '.')).join('')).join('/');
+    };
+    const TWO = '.###./#...#/....#/...#./..#../.#.../#####';
+    const L = '.##../..#../..#../..#../..#../..#../.###.';
+    const read = (temperature: number): Lab => {
+      const made = started('uno-lcd', { sensor: { temperature } });
+      made.run(1.2);
+      expect(made.warnings).toEqual([]);
+      return made;
+    };
+    const made = read(22);
+    expect([letter(made, 0, 2), letter(made, 0, 3)]).toEqual([L, L]);
+    // "%5.1f": a space, 22, a point, a digit, the degree sign and C. A step of the Uno's converter is 0.5 degrees.
+    expect(letter(made, 1, 0)).toBe(Array(7).fill('.....').join('/'));
+    expect(['21', '22'].some(() => letter(made, 1, 1) === TWO)).toBe(true);
+    expect(letter(made, 1, 6)).toBe('.###./#...#/#..../#..../#..../#...#/.###.');
+    // Colder than nothing has a minus sign.
+    expect(letter(read(-15), 1, 0)).toBe('...../...../...../#####/...../...../.....');
+  });
+
+  it('servo: its arm stands where the knob points, and the board stays on (2 degrees)', { timeout: 60_000 }, () => {
+    for (const position of [10, 50, 90]) {
+      const made = started('uno-servo', { knob: { position } }).run(1);
+      expect(Math.abs(made.frame.turned.find((t) => t.part === 'servo')!.degrees - 1.8 * position)).toBeLessThan(2);
+      expect(made.warnings).toEqual([]);
+    }
+  });
+
+  it('strip: eight different colours that wander', { timeout: 60_000 }, () => {
+    const made = started('uno-strip').run(0.3);
+    const colours = (): string[] => Array.from({ length: 8 }, (_, i) => [...shown(made, 'strip').dots.subarray(3 * i, 3 * i + 3)].join());
+    const before = colours();
+    expect(new Set(before).size).toBe(8);
+    for (const colour of before) {
+      const parts = colour.split(',').map(Number);
+      // Two of red, green and blue share the light, and the third is off.
+      expect(Math.min(...parts)).toBe(0);
+      expect(Math.max(...parts)).toBeGreaterThan(80);
+    }
+    made.run(0.5);
+    expect(colours()).not.toEqual(before);
+  });
+
+  it('screen: counts the seconds in big digits', { timeout: 60_000 }, () => {
+    const made = started('uno-oled');
+    /** The squares of a digit, 8 dots each, looked at in the middle. */
+    const digit = (column: number): string => {
+      const { dots } = shown(made, 'screen');
+      return Array.from({ length: 5 }, (_, y) => Array.from({ length: 3 }, (_, x) => (dots[(8 * (y + 1) + 4) * 128 + column + 8 * x + 4]! > 0 ? '#' : '.')).join('')).join('/');
+    };
+    made.run(0.9);
+    expect([digit(32), digit(72)]).toEqual(['###/#.#/#.#/#.#/###', '###/#.#/#.#/#.#/###']);
+    made.run(1);
+    expect(digit(72)).toBe('.#./##./.#./.#./###');
+    made.run(1);
+    expect([digit(32), digit(72)]).toEqual(['###/#.#/#.#/#.#/###', '###/..#/###/#../###']);
+  });
+});
+
+describe('the examples in Python, on the MicroPython of the simulated Pico', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  async function started(id: string, props: Record<string, Record<string, PropValue>> = {}): Promise<Lab> {
+    const made = new Lab(changed(id, props), readAsset);
+    const { code, file } = inPython.find((x) => x.id === id)!;
+    made.tell({ type: 'program', part: 'pico', program: { kind: 'python', files: [{ name: file!, text: code! }] } });
+    await vi.waitFor(() => expect(made.heard.some((m) => m.type === 'program-failed' || (m.type === 'program-state' && m.state === 'running'))).toBe(true), { timeout: 100_000 });
+    return made;
+  }
+  const fine = (made: Lab): void => {
+    expect(made.heard.filter((m) => m.type === 'program-failed' || m.type === 'program-error' || m.type === 'failed')).toEqual([]);
+    expect(made.warnings).toEqual([]);
+  };
+
+  it('blink: half a second on, half a second off', { timeout: 120_000 }, async () => {
+    const made = await started('pico-blink');
+    made.run(3.2);
+    fine(made);
+    const flips = made.frames.flatMap((f, i, all) => (i && f.glow.some((g) => g > 0.05) !== all[i - 1]!.glow.some((g) => g > 0.05) ? [f.time] : []));
+    expect(flips.length).toBeGreaterThanOrEqual(5);
+    near((flips.at(-1)! - flips[0]!) / (flips.length - 1), 0.5, 0.05);
+  });
+
+  it('knob: prints the voltage of the knob, and the LED is brighter when it is turned up', { timeout: 240_000 }, async () => {
+    const glow: number[] = [];
+    for (const position of [30, 80]) {
+      const made = await started('pico-knob', { knob: { position } });
+      made.run(1);
+      fine(made);
+      const volts = [...made.said('pico').matchAll(/^([\d.]+) V\r$/gm)].map((m) => Number(m[1]));
+      expect(volts.length).toBeGreaterThanOrEqual(8);
+      near(volts.at(-1)!, (3.3 * position) / 100, 0.02);
+      glow.push(made.glow('led'));
+    }
+    expect(glow[1]).toBeGreaterThan(glow[0]! * 1.2);
+  });
+});
+
 describe('every example', () => {
   afterEach(() => void vi.useRealTimers());
 
-  it.each(EXAMPLES.map((x) => x.id))('%s gives no warning and loses no current', { timeout: 30_000 }, (id) => {
+  // Those in Python have to load a whole MicroPython first: their own tests above look at the warnings.
+  it.each(EXAMPLES.filter((x) => !inPython.includes(x)).map((x) => x.id))('%s gives no warning and loses no current', { timeout: 60_000 }, (id) => {
     vi.useFakeTimers();
     const list = drawn(id);
     const made = new Lab(list);
     // A board runs the program that its example comes with.
-    if (withBoard.some((x) => x.id === id)) made.tell({ type: 'program', part: 'uno', hex: hex(id) });
+    if (withArduino.some((x) => x.id === id)) made.tell({ type: 'program', part: 'uno', hex: hex(id) });
     const { frame } = made.run(1.5);
     expect(made.heard.filter((m) => m.type === 'program-failed' || m.type === 'failed')).toEqual([]);
     expect(frame.warnings).toEqual([]);

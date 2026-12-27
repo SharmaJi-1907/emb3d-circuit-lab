@@ -16,7 +16,8 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font: var(--size) / 1.45 var(--font);
+  font: var(--size) / 1.4 var(--font);
+  -webkit-font-smoothing: antialiased;
 }
 
 h2,
@@ -33,6 +34,13 @@ ul {
   list-style: none;
 }
 
+h1 {
+  margin: 0;
+  font-size: var(--size-title);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
 h2 {
   font-size: var(--size-big);
   font-weight: 650;
@@ -40,7 +48,7 @@ h2 {
 
 h3 {
   font-size: var(--size);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 button,
@@ -66,11 +74,11 @@ button[aria-disabled='true'] {
 
 .icon {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -98,17 +106,28 @@ button[aria-disabled='true'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 4px 10px;
+  gap: 7px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
   white-space: nowrap;
-  transition: background var(--quick);
+  transition:
+    background var(--quick),
+    border-color var(--quick);
 }
 
-.tool:hover:not([aria-disabled='true']),
+.tool {
+  color: var(--text-soft);
+}
+
+.tool:hover:not([aria-disabled='true']) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
 .button:hover:not([aria-disabled='true']) {
   background: var(--bg-hover);
 }
@@ -118,26 +137,29 @@ button[aria-disabled='true'] {
   background: var(--bg-active);
 }
 
+/* On: filled, and the picture in the accent colour. */
 .tool[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--bg-active);
+  color: var(--text);
 }
 
-.tool.tall {
-  flex-direction: column;
-  gap: 2px;
-  min-width: 54px;
-  padding: 5px 8px;
+.tool[aria-pressed='true'] .icon {
+  color: var(--accent);
 }
 
 .button {
-  border-color: var(--border-strong);
+  border-color: var(--border);
   background: var(--bg-raised);
+  box-shadow: var(--shadow-small);
+}
+
+.button:hover:not([aria-disabled='true']) {
+  border-color: var(--border-strong);
 }
 
 .button.small {
-  min-height: 30px;
-  padding: 2px 9px;
+  min-height: 28px;
+  padding: 0 9px;
 }
 
 .button.small .icon {
@@ -146,21 +168,24 @@ button[aria-disabled='true'] {
 }
 
 .button.bare {
-  padding: 2px 6px;
+  min-width: 28px;
+  padding: 0 5px;
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
 }
 
 .button.main {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: 650;
+  font-weight: 600;
 }
 
-.button.main:hover {
+.button.main:hover:not([aria-disabled='true']) {
+  border-color: var(--accent);
   background: var(--accent);
-  filter: brightness(1.1);
+  filter: brightness(1.08);
 }
 
 .button.danger {
@@ -170,15 +195,41 @@ button[aria-disabled='true'] {
 
 .field {
   min-width: 0;
-  height: 32px;
+  height: 30px;
   padding: 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--bg);
+  transition: border-color var(--quick);
+}
+
+.field:hover {
+  border-color: var(--text-soft);
+}
+
+.field:focus-visible {
+  border-color: var(--accent);
+  outline-offset: -1px;
+}
+
+/* A choice that sits in a line of text: no frame until it is pointed at. */
+select.field.quiet {
+  width: auto;
+  height: 20px;
+  padding: 0;
+  field-sizing: content;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+
+select.field.quiet:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 
 .field::placeholder {
-  color: var(--text-soft);
+  color: var(--text-faint);
   opacity: 1;
 }
 
@@ -243,10 +294,10 @@ select.field {
 .search .icon {
   position: absolute;
   top: 7px;
-  left: 8px;
-  width: 18px;
-  height: 18px;
-  color: var(--text-soft);
+  left: 9px;
+  width: 16px;
+  height: 16px;
+  color: var(--text-faint);
   pointer-events: none;
 }
 
@@ -261,7 +312,7 @@ select.field {
   height: 40px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 0.13;
+  stroke-width: 0.11;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -281,13 +332,48 @@ select.field {
 kbd {
   padding: 1px 6px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   font: inherit;
   color: var(--text-soft);
+}
+
+/* A row of choices of which one is on: the view switch, the tabs of a card. */
+.segments {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+}
+
+.segment {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-soft);
+  white-space: nowrap;
+  transition: background var(--quick);
+}
+
+.segment:hover {
+  color: var(--text);
+}
+
+.segment:is([aria-pressed='true'], [aria-selected='true']) {
+  background: var(--bg-active);
+  box-shadow: var(--shadow-small);
+  color: var(--text);
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
   }
 }

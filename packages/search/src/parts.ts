@@ -5,57 +5,51 @@ import { answer, cannot, fact, type Asked } from './asked.ts';
 import { LED_SOURCE, LED_VOLTS } from './sums.ts';
 import { article, capital, listWords, read, show, unitOf, wordsIn, type Token, type Unit } from './text.ts';
 import type { Action, Answer, Known, Value } from './types.ts';
+import { usualId } from './usual-boards.ts';
+import { isFiller } from './words.ts';
 
 /** Other names that mean exactly one of our parts, or one kind of them. Loose search words are not names. */
 export const ALIASES: Readonly<Record<string, readonly string[]>> = {
   pot: ['potentiometer'],
   cap: ['capacitor'],
-  opamp: ['lm358'],
+  opamp: ['lm358', 'mcp6002', 'tl072', 'lm741'],
   coil: ['inductor'],
-  cell: ['battery'],
+  cell: ['battery', 'battery-aa'],
   gnd: ['ground'],
   earth: ['ground'],
-  bjt: ['2n3904', '2n3906'],
-  fet: ['irlz44n', 'irf9540'],
-  nmos: ['irlz44n'],
+  bjt: ['2n3904', '2n3906', '2n2222'],
+  fet: ['irlz44n', 'irf520', '2n7000', 'irf9540'],
+  nmos: ['irlz44n', 'irf520', '2n7000'],
   pmos: ['irf9540'],
   ne555: ['555'],
   lm555: ['555'],
   l7805: ['7805'],
   lm7805: ['7805'],
+  '1n4728': ['zener-3v3'],
   '1n4733': ['zener-5v1'],
+  '1n4742': ['zener-12v'],
+  pn2222a: ['2n2222'],
   irf9540n: ['irf9540'],
   andgate: ['74hc08'],
   orgate: ['74hc32'],
   notgate: ['74hc04'],
+  segment: ['seven-segment'],
+  '7seg': ['seven-segment'],
   polarised: ['capacitor-polarised'],
   polarized: ['capacitor-polarised'],
   pushbutton: ['push-button'],
   multimeter: ['voltmeter', 'ammeter'],
 };
 /** Words in a name that do not say what the part is. */
-const PLAIN = new Set(['four', 'six', 'double', 'active', 'small', 'v', 'a', 'the', 'of', 'and', 'or', 'to']);
+const PLAIN = new Set(['v1', 'four', 'six', 'eight', 'double', 'active', 'small', 'v', 'a', 'the', 'of', 'and', 'or', 'to', 'in', 'with', 'pin', 'pins', 'i2c', 'ω', 'kω', 'positions', 'contacts', 'resistors', 'coil', 'stays']);
 
 const TRUST: Readonly<Record<Trust, string>> = {
   'model-only': 'Model only: it follows a calculation with typical values. Nobody has compared it with a real part, so use its numbers as a guide.',
   checked: 'Checked: its behaviour was checked against a formula or a trusted simulator.',
   'compared-with-real-part': 'Compared with a real part: its behaviour was measured on a real part and matches.',
 };
-const CATEGORIES: Readonly<Record<PartDef['category'], string>> = { power: 'Power', basic: 'Basic parts', diode: 'Diodes', transistor: 'Transistors', switch: 'Switches', chip: 'Chips', board: 'Boards', output: 'Outputs and meters' };
+const CATEGORIES: Readonly<Record<PartDef['category'], string>> = { power: 'Power', basic: 'Basic parts', diode: 'Diodes', transistor: 'Transistors', switch: 'Switches', logic: 'Logic chips', chip: 'Other chips', display: 'Displays', sensor: 'Sensors', motor: 'Motors and drivers', board: 'Boards', output: 'Outputs and meters' };
 const LIST: Source = { for: 'which parts there are, and what each one does', title: "Anu's parts list" };
-
-/**
- * Limits that the parts list does not have yet, each from the datasheet of the part. The 35 V of the 7805 is the
- * limit Anu's simulator warns at too (LIMITS in packages/sim/src/warnings.ts); a test fails when the two differ.
- */
-export const MORE_LIMITS: Readonly<Record<string, readonly { readonly text: string; readonly source: Source }[]>> = {
-  '7805': [
-    {
-      text: 'Its input (IN) takes 35 V at the very most',
-      source: { for: 'the highest DC input voltage it stands: 35 V, for the types with 5 to 18 V out', title: 'STMicroelectronics L78 datasheet, table 1: absolute maximum ratings', url: 'https://www.st.com/resource/en/datasheet/l78.pdf' },
-    },
-  ],
-};
 
 /** One thing we know about a part, with where it comes from. */
 interface Fact {
@@ -68,6 +62,8 @@ interface Fact {
   readonly most: ReadonlySet<Unit>;
   /** It says how much the part can take. */
   readonly limit: boolean;
+  /** The part's data lists it among the limits. */
+  readonly hard?: true;
 }
 
 interface PartIndex {
@@ -81,7 +77,7 @@ interface PartIndex {
 
 const plain = (word: string): string => word.replaceAll('-', '');
 /** One of them: "resistors" is a resistor, and "batteries" a battery. */
-const single = (word: string): string => (word.length > 4 && word.endsWith('ies') ? `${word.slice(0, -3)}y` : word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word);
+export const single = (word: string): string => (word.length > 4 && word.endsWith('ies') ? `${word.slice(0, -3)}y` : word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word);
 
 /** Words that make the value before them a highest value: "16 V at most", "55 V limit". */
 const MOST_AFTER = [['at', 'most'], ['at', 'the', 'very', 'most'], ['or', 'less'], ['max'], ['maximum']];
@@ -122,7 +118,11 @@ function factsOf(def: PartDef): Fact[] {
   const own: Source = { for: `what the ${def.name} is and does`, title: "Anu's parts list" };
   const pinSource = def.sources.find((s) => /\bpins?\b/.test(s.for)) ?? def.sources[0] ?? own;
   const facts = [factOf('About', def.about, own), ...def.sources.map((s) => factOf('From its source', capital(s.for), s))];
-  for (const { text, source } of MORE_LIMITS[def.type] ?? []) facts.push(factOf('From its source', text, source));
+  for (const { name, value, source, group } of def.facts ?? []) {
+    const line = factOf('From its source', `${name}: ${value}`, def.sources[source] ?? own);
+    // Every value under the heading "limits" is one that must not be passed.
+    facts.push(group === 'limits' ? { ...line, limit: true, most: line.units, hard: true } : line);
+  }
   for (const pin of def.pins) if (pin.name.includes('(')) facts.push(factOf('Pin', `Pin ${pin.name}`, pinSource, true, pin.name.slice(pin.name.indexOf('('))));
   for (const prop of def.props) {
     if (prop.kind === 'number') facts.push(factOf('Setting', `${prop.label}: from ${show(prop.min, prop.unit)} to ${show(prop.max, prop.unit)} in Anu, ${show(prop.default, prop.unit)} when new`, { for: `the range of “${prop.label}”`, title: "Anu's parts list" }));
@@ -157,11 +157,14 @@ export function indexOf(parts: readonly PartDef[]): PartIndex {
     add(type, def, 3);
     add(plain(type), def, 3);
     const words = new Set<string>();
-    for (const word of wordsIn(def.name).map(plain)) {
-      if (PLAIN.has(word) || (/^\d+$/.test(word) && word !== type)) continue;
+    for (const written of wordsIn(def.name)) {
+      const word = plain(written);
+      // A word that a question does not hear, such as the DC of "DC motor", cannot be missed in it either.
+      if (PLAIN.has(word) || isFiller(word) || (/^\d+$/.test(word) && word !== type)) continue;
       words.add(single(word));
-      add(word, def, word === type ? 3 : 1);
-      add(single(word), def, word === type ? 3 : 1);
+      // "ESP32-S3-DevKitC-1" is read as four words in a question.
+      const pieces = def.board === undefined ? [] : written.split('-').filter((piece) => /[a-z]/.test(piece));
+      for (const form of [written, word, single(word), ...pieces]) add(form, def, word === type ? 3 : 1);
     }
     nameWords.set(def, words);
     for (const word of def.words.flatMap((w) => wordsIn(w).map(plain))) loose.set(word, [...(loose.get(word) ?? []), def]);
@@ -175,13 +178,9 @@ export function indexOf(parts: readonly PartDef[]): PartIndex {
 /** A name without what is in brackets after it. */
 export const plainName = (name: string): string => (name.includes(' (') ? name.slice(0, name.indexOf(' (')) : name);
 
-/** A part's name as it can be asked for: without values in it, without words that say nothing, and only its first name: "Battery / DC supply" is the battery. */
+/** A part's name as it can be asked for: only its first name ("Battery / DC supply" is the battery), and without what is in brackets. */
 export function nameToAsk(def: PartDef): string {
-  const name = plainName(def.name)
-    .split(' / ')[0]!
-    .split(' ')
-    .filter((w) => !PLAIN.has(w.toLowerCase()) && (!/^[\d.]+$/.test(w) || w === def.type))
-    .join(' ');
+  const name = plainName(def.name).split(' / ')[0]!;
   // "the resistor", but "the LED" and "the Arduino Uno".
   return def.category !== 'board' && /^[A-Z][a-z]+( |$)/.test(name) ? name[0]!.toLowerCase() + name.slice(1) : name;
 }
@@ -193,6 +192,12 @@ interface Subject {
   readonly wide: readonly PartDef[];
   /** The words of the question that name it. */
   readonly tokens: readonly Token[];
+}
+
+/** Whether a word of a question is in the name of a part, also a value or a small word: "Zener diode 5.1 V", "LM358 double op-amp". */
+function nameHas(def: PartDef): (token: Token) => boolean {
+  const own = read(def.name);
+  return (t) => own.some((n) => (t.quantity && n.quantity ? n.quantity.value === t.quantity.value && unitOf(n.quantity) === unitOf(t.quantity) : !t.quantity && !n.quantity && n.text === t.text));
 }
 
 /** The part or the kind of part a question is about. Null when it names none, or two that do not go together. */
@@ -217,12 +222,22 @@ export function subjectOf(asked: Asked, index: PartIndex): Subject | null {
   const wide = defs;
   if (defs.length > 1) {
     // "capacitor" is the Capacitor, although the Electrolytic capacitor has the word in its name too.
-    const asked_ = new Set(tokens.map((t) => single(t.text)));
+    const asked_ = new Set(tokens.map((t) => single(plain(t.text))));
     const exact = defs.filter((def) => {
       const words = index.nameWords.get(def)!;
-      return (words.size === asked_.size && [...asked_].every((w) => words.has(w))) || tokens.some((t) => t.text === def.type);
+      return (words.size === asked_.size && [...asked_].every((w) => words.has(w))) || tokens.some((t) => t.text === def.type || single(t.text) === def.type);
     });
     if (exact.length === 1) defs = exact;
+    // A value or a small word tells one of a kind from the others: the Zener diode of 5.1 V, the LCD with I2C, the Pico 2.
+    // "Pins" is what is asked for.
+    const fits = new Map(defs.map((def) => [def, nameHas(def)]));
+    const telling = asked.words.filter((t) => !tokens.includes(t) && t.concept !== 'pins' && (t.quantity || [...fits.values()].some((fit) => fit(t))));
+    const told = telling.length ? defs.filter((def) => telling.every(fits.get(def)!)) : [];
+    if (told.length) defs = told;
+    // "Uno" is the Uno R3, although the Uno R4 has the word in its name too. And "Pico 2" is not the Pico 2 W.
+    const [usual, words] = [usualId(tokens), (def: PartDef): string[] => wordsIn(def.name)];
+    const board = defs.every((def) => def.board !== undefined) && (defs.find((def) => def.board === usual) ?? defs.find((def) => defs.every((o) => words(def).every((w) => words(o).includes(w)))));
+    if (board) defs = [board];
   }
   return { defs, wide, tokens };
 }
@@ -288,9 +303,8 @@ export function partAnswer(asked: Asked): Answer | null {
     return listOf(known.parts, 'Parts in Anu', `Anu has ${known.parts.length} parts. Ask about any of them by its name.`, true);
   }
   const { defs } = subject;
-  // "Zener diode 5.1 V", "LM358 double op-amp": a value or a small word of the part's own name belongs to the name.
-  const own = defs.length === 1 ? read(defs[0]!.name) : [];
-  const inName = (t: Token): boolean => own.some((n) => (t.quantity && n.quantity ? n.quantity.value === t.quantity.value && unitOf(n.quantity) === unitOf(t.quantity) : !t.quantity && !n.quantity && n.text === t.text));
+  const fits = defs.map(nameHas);
+  const inName = (t: Token): boolean => fits.every((fit) => fit(t));
   const others = asked.words.filter((t) => !subject.tokens.includes(t) && !inName(t));
   if (others.some((t) => t.quantity && !t.quantity.bare)) return null;
   const about = others.filter((t) => !(t.concept !== undefined && OVERVIEW.includes(t.concept)));
@@ -366,6 +380,9 @@ export function partAnswer(asked: Asked): Answer | null {
     // Another number about the same thing is not its limit: for "the most volts", the fact must give a highest voltage.
     const units = wanted.flatMap((t) => unitOfKind(t) ?? []);
     found = found.filter((f) => (units.length ? units.every((u) => f.most.has(u)) : f.limit));
+    // "Needs 1.1 V at most" is no limit when the data also says what the part can take.
+    const hard = found.filter((f) => f.hard);
+    if (hard.length) found = hard;
   }
   if (!found.length) return null;
   const shown = found.slice(0, 6);

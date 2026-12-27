@@ -2,8 +2,11 @@ import type { Frame, FromSim, Netlist, NetPart, PropValue, ToSim } from '@anu/co
 import { METER_VALUES, pinOffsets } from '@anu/contract';
 import { defOf } from '@anu/parts';
 import { expect, vi } from 'vitest';
+import { readFile } from 'node:fs/promises';
 import { Bench } from '../src/bench.ts';
+import type { ReadAsset } from '../src/boards/assets.ts';
 import { serve } from '../src/index.ts';
+import type { Loaded } from '../src/program.ts';
 
 type Props = Record<string, PropValue>;
 export type Row = readonly [id: string, type: string, nets: string, props?: Props];
@@ -39,6 +42,9 @@ export function lost(list: Netlist, amps: ArrayLike<number>): number {
   return Math.max(0, ...sums.map(Math.abs));
 }
 
+/** The big files of the boards, as the desktop app reads them. */
+export const readAsset: ReadAsset = (name) => readFile(new URL(`../assets/${name}`, import.meta.url));
+
 /** The simulator with a window that draws every frame at once. With fake timers its time is exact. */
 export class Lab {
   readonly heard: FromSim[] = [];
@@ -48,11 +54,11 @@ export class Lab {
   private list = netlist([]);
   private rev = 0;
 
-  constructor(circuit: readonly Row[] | NamedNetlist = []) {
+  constructor(circuit: readonly Row[] | NamedNetlist = [], readAsset: ReadAsset | null = null) {
     this.tell = serve((message) => {
       this.heard.push(message);
       if (message.type === 'frame' && this.acks) this.tell({ type: 'ack', seq: message.seq });
-    });
+    }, readAsset);
     this.load(circuit);
   }
 
@@ -108,7 +114,7 @@ export class Quick {
   readonly list: NamedNetlist;
   readonly bench: Bench;
   /** From rows, or from a netlist that a drawn circuit gave. `programs` is what each board runs: see `programOf`. */
-  constructor(circuit: readonly Row[] | NamedNetlist, programs: ReadonlyMap<string, string> = new Map()) {
+  constructor(circuit: readonly Row[] | NamedNetlist, programs: ReadonlyMap<string, Loaded> = new Map()) {
     this.list = 'names' in circuit ? circuit : netlist(circuit);
     this.bench = new Bench(this.list, new Set(), null, programs);
   }

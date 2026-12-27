@@ -90,6 +90,17 @@ const RULES: readonly Rule[] = [
       return unknownName(clue, name!);
     },
   ],
+  // The same in plain C, which has its own words for it.
+  [/^'([^']+)' undeclared/, (clue, [, name]) => unknownName(clue, name!)],
+  [/^unknown type name '([^']+)'/, (_clue, [, name]) => `${name} is not a kind of value that is known here. Check the spelling and the capital letters, and that its #include stands at the top.`],
+  [/^implicit declaration of function '([^']+)'/, (_clue, [, name]) => `The function ${name} is not known yet at this line. Check the spelling, put the #include it comes from at the top, or write it above the place where it is used.`],
+  [
+    /^expected '=', ',', ';', 'asm' or '__attribute__' before/,
+    (clue) => {
+      const before = lineBefore(clue);
+      return before === undefined ? 'Something is missing just before this place, often a semicolon ;.' : `Something is missing at the end of line ${before}, often a semicolon ;.`;
+    },
+  ],
   [
     /has no member named '([^']+)'/,
     (clue, [, name]) => {
@@ -101,6 +112,7 @@ const RULES: readonly Rule[] = [
   [/^expected '\}' at end of input/, () => 'A closing brace } is missing. Every { needs its own }. Look for the function or the if that was never closed.'],
   [/^expected declaration before '\}' token/, () => 'There is one closing brace } too many here. Remove it, or add the { that it belongs to.'],
   [/^a function-definition is not allowed here/, () => 'A function starts here inside another one. A closing brace } is missing above this line.'],
+  [/^(?:avr|util)\/\w+\.h: No such file/, () => 'This file is only there for boards with an AVR chip, such as the Uno, Nano and Mega. Choose one of those, or begin a new program for this board.'],
   [/^(.+\.h(?:pp)?): No such file or directory/, (_clue, [, file]) => `The file ${file} was not found. If it belongs to a library, install that library first. Check the spelling too: capital letters count.`],
   [/^stray '\\\d+' in program/, () => 'There is a character here that C++ does not know, often a curly quote or a special space copied from a web page or a document. Type the line again by hand.'],
   [/^missing terminating (["']) character/, (_clue, [, mark]) => `A text was opened with ${mark} and never closed. Add the closing ${mark} on the same line.`],
@@ -131,6 +143,11 @@ const RULES: readonly Rule[] = [
   [/^expected unqualified-id before/, () => 'The compiler expected a name here. Often there is a stray character or a semicolon ; too many just before.'],
   [/^expected primary-expression before/, () => 'Something is missing just before this place: a value, a name, or a closing quote or bracket earlier on.'],
   [/^unused variable '([^']+)'/, (_clue, [, name]) => `The variable ${name} is made but never used. This is allowed; remove it if you do not need it.`],
+  // The assembler's own (avr-as 2.26).
+  [/^unknown opcode `([^']+)'/, (_clue, [, name]) => `The chip has no instruction called ${name}. Check the spelling. A label needs a colon after its name: ${name}:`],
+  [/^register number above 15 required/, () => 'This instruction works only with the registers r16 to r31. Use one of those.'],
+  [/^(?:`,' required|garbage at end of line)/, () => 'The assembler did not expect this. Two values after an instruction have a comma between them, and a remark begins with a semicolon ;.'],
+  [/^(?:operand out of range|constant value required|number must be)/, () => 'This value does not fit the instruction. Look up which values it takes: ldi takes 0 to 255, and sbi and cbi take an address up to 0x1F and a bit from 0 to 7.'],
   [/text section exceeds available space in board/, () => 'The program is too big for this board. Remove libraries you do not need, or choose a board with more program space.'],
   [/data section exceeds available space in board/, () => 'The program needs more memory (RAM) than this board has. Make arrays smaller, and wrap fixed texts in F(), as in Serial.println(F("hello")).'],
 ];

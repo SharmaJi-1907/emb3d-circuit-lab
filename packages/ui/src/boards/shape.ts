@@ -50,37 +50,45 @@ const holds = (solid: Solid, x: number, y: number): boolean => {
 };
 
 const under = (solid: Solid): boolean => (solid.z ?? 0) < 0;
+/** A socket for pins is 8.5 mm high. The plastic round bare pins is one step of 2.54 mm. */
+const low = (solid: Solid): boolean => solid.height < 4;
 
-/** How a pin is made. `socket`: a hole in a header on the board. `strip`: a metal pin that goes down through a strip under the board. `pad`: only a ring of metal. */
+/** How a pin is made. `socket`: a hole in a header on the board. `post`: a bare pin that stands up out of a low strip on the board. `strip`: a metal pin that goes down through a strip under the board. `pad`: only a ring of metal. */
 export interface PinShape {
   readonly pin: BoardPin;
-  readonly style: 'socket' | 'strip' | 'pad';
+  readonly style: 'socket' | 'post' | 'strip' | 'pad';
   /** The solid that holds it: its index in the board's `solids`. */
   readonly holder: number | null;
   /** Where its metal ends, above and below, as z. */
   readonly top: number;
   readonly bottom: number;
+  /** Half the way to its nearest neighbour, half a step at most: the contacts of an edge connector stand closer than pins. */
+  readonly half: number;
 }
 
 export function pinShapes(board: BoardDef): PinShape[] {
   return board.pins.map((pin) => {
+    const half = Math.min(PITCH, ...board.pins.filter((o) => o !== pin).map((o) => Math.hypot(o.x - pin.x, o.y - pin.y))) / 2;
     const holder = board.solids.findIndex((s) => s.material === 'plastic' && 'box' in s && holds(s, pin.x, pin.y));
     const solid = board.solids[holder];
-    if (!solid) return { pin, style: 'pad', holder: null, top: 0.05, bottom: -board.size[2] };
+    if (!solid) return { pin, style: 'pad', holder: null, top: 0.05, bottom: -board.size[2], half };
     const z = solid.z ?? 0;
-    return under(solid) ? { pin, style: 'strip', holder, top: PIN_ABOVE, bottom: z - PIN_BELOW } : { pin, style: 'socket', holder, top: z + solid.height, bottom: 0 };
+    if (under(solid)) return { pin, style: 'strip', holder, top: PIN_ABOVE, bottom: z - PIN_BELOW, half };
+    // The end of a bare pin sticks out a little under the board, where it is soldered.
+    if (low(solid)) return { pin, style: 'post', holder, top: z + solid.height + PIN_BELOW, bottom: -board.size[2] - 1, half };
+    return { pin, style: 'socket', holder, top: z + solid.height, bottom: 0, half };
   });
 }
 
 /**
  * What a solid is drawn as. The data gives a box or a cylinder and a material; the rest follows from where it stands:
- * - `socket`, `strip`: plastic that holds pins of the board
+ * - `socket`, `post`, `strip`: plastic that holds pins of the board
  * - `plug`: it stands out over the edge, so a cable goes in there
  * - `header`: plastic whose sides are whole steps of 2.54 mm, with nothing standing on it: a block of bare pins
  * - `chip`: gets legs. `seat`: something stands on it, so it is a base and has none
  * - `button`: low plastic. `light`: a white body, with or without a pin that works it. `can`: round metal
  */
-export type SolidLook = 'socket' | 'strip' | 'plug' | 'header' | 'chip' | 'seat' | 'button' | 'light' | 'can' | 'plain';
+export type SolidLook = 'socket' | 'post' | 'strip' | 'plug' | 'header' | 'chip' | 'seat' | 'button' | 'light' | 'can' | 'plain';
 
 /** The side of the board a solid stands out over, if it does. */
 export function mouthOf(board: BoardDef, solid: Solid): 'left' | 'top' | 'right' | 'bottom' | null {
@@ -100,7 +108,7 @@ export function lookOf(board: BoardDef, index: number): SolidLook {
   const solid = board.solids[index]!;
   if (solid.light || solid.material === 'white') return 'light';
   const plastic = solid.material === 'plastic';
-  if (plastic && 'box' in solid && board.pins.some((p) => holds(solid, p.x, p.y))) return under(solid) ? 'strip' : 'socket';
+  if (plastic && 'box' in solid && board.pins.some((p) => holds(solid, p.x, p.y))) return under(solid) ? 'strip' : low(solid) ? 'post' : 'socket';
   if (mouthOf(board, solid) && (plastic || solid.material === 'metal')) return 'plug';
   const top = (solid.z ?? 0) + solid.height;
   const carries = board.solids.some((o) => o !== solid && Math.abs((o.z ?? 0) - top) < 0.6 && holds(solid, o.at[0], o.at[1]));
@@ -158,6 +166,19 @@ export function legsOf(solid: Solid): Leg[] {
   return legs;
 }
 
+/** The way the words on a part run on the board: degrees clockwise from "left to right", seen from above. */
+export function printTurn(solid: Solid): number {
+  if (solid.textTurn !== undefined) return solid.textTurn;
+  const upright = 'box' in solid && solid.box[1] > solid.box[0] * 1.2;
+  return (solid.angle ?? 0) + (upright ? 90 : 0);
+}
+
+/**
+ * The same for the name of a board in its free spot. Upright names run downwards: with its USB socket at the top,
+ * a real Uno has its name so (D117: it was printed upside down).
+ */
+export const nameTurn = ([l, t, r, b]: readonly [number, number, number, number]): number => (b - t > (r - l) * 1.3 ? 90 : 0);
+
 /** Where a pin's name is printed on the board, and how much room it has. */
 export interface LabelSpot {
   readonly pin: string;
@@ -174,7 +195,7 @@ export interface LabelSpot {
 export function labelSpots(board: BoardDef, shapes: readonly PinShape[] = pinShapes(board)): LabelSpot[] {
   const [w, d] = board.size;
   const onTop = board.solids.filter((s) => !under(s));
-  return shapes.map(({ pin, holder }) => {
+  const spots = shapes.map(({ pin, holder, half }): LabelSpot => {
     const solid = holder === null ? undefined : board.solids[holder];
     // A row that runs down the board has its names beside it; a row that runs across has them below or above.
     const down = board.pins.some((o) => o !== pin && Math.abs(o.x - pin.x) < NEAR && Math.abs(Math.abs(o.y - pin.y) - PITCH) < NEAR);
@@ -185,17 +206,44 @@ export function labelSpots(board: BoardDef, shapes: readonly PinShape[] = pinSha
     const start = at + inward * clear;
     // The nearest thing on the board that the text would run into.
     let room = Math.abs(size / 2 - start) - 0.3;
+    // Closer together than the letters are high: the names would run into one another.
+    if (half * 2 < LABEL_HIGH) room = 0;
+    // Behind another pin of the same header: the name would lie under it.
+    const place = (p: BoardPin): readonly [number, number] => (across ? [p.y, p.x] : [p.x, p.y]);
+    if (solid && shapes.some((o) => o.holder === holder && Math.abs(place(o.pin)[1] - other) < NEAR && (place(o.pin)[0] - at) * inward > NEAR)) room = 0;
     for (const s of onTop) {
       if (s === solid) continue;
       const [l, t, r, b] = footprint(s);
       const [lo, hi, from, to] = across ? [l, r, t, b] : [t, b, l, r];
-      if (other < lo - 0.5 || other > hi + 0.5) continue;
+      if (other < lo - LABEL_HIGH / 2 || other > hi + LABEL_HIGH / 2) continue;
+      // It begins under this one already: a pin in the middle of a full board.
+      if (start > from && start < to) room = 0;
       const gap = inward > 0 ? from - start : start - to;
       if (gap > -0.5) room = Math.min(room, gap - 0.25);
     }
     const runs = across ? (inward > 0 ? 'down' : 'up') : inward > 0 ? 'right' : 'left';
     return { pin: pin.id, text: pin.name, x: across ? pin.x : start, y: across ? start : pin.y, runs, room: Math.max(0, room) };
   });
+  // Where two names would lie on one another, the longer row of pins keeps its names.
+  const row = (spot: LabelSpot): number => spots.filter((o) => o.runs === spot.runs && (spot.runs === 'down' || spot.runs === 'up' ? o.y === spot.y : o.x === spot.x)).length;
+  const printed: (readonly [number, number, number, number])[] = [];
+  const hidden = new Set<LabelSpot>();
+  for (const spot of [...spots].sort((a, b) => row(b) - row(a))) {
+    if (spot.room < MIN_ROOM) continue;
+    const box = labelBox(spot);
+    if (printed.some((o) => box[0] < o[2] && o[0] < box[2] && box[1] < o[3] && o[1] < box[3])) hidden.add(spot);
+    else printed.push(box);
+  }
+  return spots.map((spot) => (hidden.has(spot) ? { ...spot, room: 0 } : spot));
+}
+
+/** Which way the names of a part's pins go: away from the part, so that they never lie on it or on one another. */
+export function waysOut(pins: readonly Vec3[], middle: Vec3): Vec3[] {
+  const steps = (axis: 0 | 2): number => new Set(pins.map((p) => Math.round(p[axis] * 2))).size;
+  const [columns, rows] = [steps(0), steps(2)];
+  // Two legs have nothing between them: their names go to the sides. Rows that run from left to right have them before and behind.
+  const across = pins.length === 2 ? columns < rows : columns >= rows;
+  return pins.map(([x, , z]): Vec3 => (across ? [0, 0, z < middle[2] - PITCH ? -1 : 1] : [x < middle[0] ? -1 : 1, 0, 0]));
 }
 
 /** Everything of the board, in the world: for the camera and the shadows. */
@@ -222,17 +270,25 @@ export interface Target {
   readonly solid?: number;
 }
 
+/** An upright box that lies wholly on a turned part. The room it takes as a whole would reach over pins beside it. */
+function within(solid: Solid & { readonly box: readonly [number, number] }): readonly [number, number, number, number] {
+  const a = ((solid.angle ?? 0) * Math.PI) / 180;
+  const half = Math.min(...solid.box) / 2 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)));
+  return [solid.at[0] - half, solid.at[1] - half, solid.at[0] + half, solid.at[1] + half];
+}
+
 export function targetsOf(board: BoardDef, shapes: readonly PinShape[] = pinShapes(board)): Target[] {
   const [w, d, t] = board.size;
-  const half = PITCH / 2;
-  const pins = shapes.map(({ pin, top, bottom, style }): Target => {
+  const pins = shapes.map(({ pin, top, bottom, style, half }): Target => {
     // A little larger than the header round it, so the pin is found before its header.
     const lift = style === 'pad' ? 0.3 : 0.05;
     return { pin: pin.id, box: { min: toWorld(board, pin.x - half, pin.y - half, bottom - 0.05), max: toWorld(board, pin.x + half, pin.y + half, top + lift) } };
   });
   const solids = board.solids.map((s, solid): Target => {
-    const [l, top, r, b] = footprint(s);
-    return { solid, box: { min: toWorld(board, l, top, s.z ?? 0), max: toWorld(board, r, b, (s.z ?? 0) + s.height) } };
+    const [l, top, r, b] = 'box' in s && (s.angle ?? 0) % 90 !== 0 ? within(s) : footprint(s);
+    // The bare metal of a pin that is bent over the edge is that pin.
+    const own = s.material === 'gold' ? shapes.find(({ pin }) => holds(s, pin.x, pin.y))?.pin.id : undefined;
+    return { ...(own === undefined ? {} : { pin: own }), solid, box: { min: toWorld(board, l, top, s.z ?? 0), max: toWorld(board, r, b, (s.z ?? 0) + s.height) } };
   });
   return [...pins, ...solids, { box: { min: toWorld(board, 0, 0, -t), max: toWorld(board, w, d, 0) } }];
 }

@@ -13,6 +13,7 @@ export default defineConfig({
     emptyOutDir: true,
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
-    rolldownOptions: { input: fileURLToPath(new URL('./dev/index.html', import.meta.url)) },
+    // The window, and a page with the 3D model of every part side by side. Neither is in the desktop app.
+    rolldownOptions: { input: ['./dev/index.html', './dev/sheet.html'].map((page) => fileURLToPath(new URL(page, import.meta.url))) },
   },
 });

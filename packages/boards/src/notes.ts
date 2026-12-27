@@ -5,5 +5,5 @@ export interface BoardNotes {
   /** Only when `amps` of the pins is what a pin usually drives and no hard limit: why, in one sentence. */
   readonly usualAmps?: string;
   /** The colour of the board itself, as on the maker's pictures. Without one it is drawn green. */
-  readonly colour?: 'teal' | 'blue' | 'green' | 'black';
+  readonly colour?: 'teal' | 'blue' | 'green' | 'black' | 'white';
 }

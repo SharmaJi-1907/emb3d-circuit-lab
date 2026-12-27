@@ -4,16 +4,18 @@ import type { BoardId, BuildResult, CodeEvent, Library, Outcome, Pack } from '@a
 import { Builder } from './build.ts';
 import { Cli, envFor, findCli, foldersOf, readJson, start as startProcess, type Folders, type Start } from './cli.ts';
 import { Packs, type UsbBoard } from './packs.ts';
-import { fetchTools, type Fetch } from './tools.ts';
+import { fetchKnown, fetchTools, type Fetch, type KnownFile } from './tools.ts';
 import { Work } from './work.ts';
 
 export { isBoard, NO_TOOLS, sketchProblem } from './build.ts';
-export { Cli, envFor, findCli, foldersOf, hider, type Ended, type Folders, type Running, type RunOptions, type Start } from './cli.ts';
+export { Cli, envFor, findCli, foldersOf, hider, start, type Ended, type Folders, type Running, type RunOptions, type Start } from './cli.ts';
+export { KNOWN, type KnownPack } from './catalogue.ts';
 export { canDebug, debugInfoOf, type DebugSource } from './debug.ts';
 export { hintFor } from './hints.ts';
 export { issuesOf, sizesOf } from './issues.ts';
 export { isLibraryName, isPackId, isSearch, progressOf, usbBoardsIn, type UsbBoard } from './packs.ts';
-export { checksumIn, CLI_VERSION, fetchTools, fileInTar, toolsDownload, type Fetch, type Release } from './tools.ts';
+export { RP2040, uf2Problem } from './uf2.ts';
+export { checksumIn, CLI_VERSION, fetchTools, fileInTar, fileInZip, toolsDownload, type Fetch, type KnownFile, type Release } from './tools.ts';
 
 /** Older ones do not give their errors as data. */
 const OLDEST_MAJOR = 1;
@@ -87,6 +89,17 @@ export class Tools {
       }
     }
     return this.lists.refreshLists();
+  }
+
+  /** A file Anu knows by its checksum, or the reason why it could not be had. The user has agreed to its size. */
+  async fetchFile(file: KnownFile): Promise<Uint8Array | string> {
+    const job = await this.work.begin('fetch');
+    if (typeof job === 'string') return job;
+    try {
+      return await fetchKnown(file, job.abort.signal, this.options.tell, this.options.fetch);
+    } finally {
+      job.end();
+    }
   }
 
   build(sketch: ReadonlyMap<string, string>, board: BoardId, options: { readonly debug?: boolean } = {}): Promise<BuildResult> {

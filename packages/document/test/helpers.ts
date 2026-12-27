@@ -22,8 +22,8 @@ export function addWire(doc: Doc, from: End | { at: Point }, to: End | { at: Poi
 
 export const pin = (part: string, name: string): End => ({ part, pin: name });
 
-/** A circuit as plain data, for comparing. */
+/** A circuit as plain data, for comparing. A place on the breadboard has no ID of its own, so it is listed with its part's. */
 export const plain = (doc: Doc): unknown =>
   Object.fromEntries(
-    Object.entries(doc.circuit).map(([name, table]) => [name, [...(table as Map<string, { id: string }>).values()].sort((a, b) => (a.id < b.id ? -1 : 1))]),
+    Object.entries(doc.circuit).map(([name, table]) => [name, [...(table as Map<string, object>)].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, item]) => (name === 'bench' ? { part: id, ...item } : item))]),
   );

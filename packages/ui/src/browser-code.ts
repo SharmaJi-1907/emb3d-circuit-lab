@@ -1,6 +1,7 @@
 // A stand-in for arduino-cli, for the browser version and the tests. It keeps to the contract, but it compiles nothing:
 // it finds a few plain mistakes, and it writes down what a simple sketch would do, so that the stand-in simulator can act it out.
-import type { BoardId, BuildIssue, BuildResult, CodeEvent, CodeTools, DebugInfo, Finding, Library, Outcome, Pack, Port } from '@anu/contract';
+import type { BoardId, BuildIssue, BuildResult, CodeEvent, CodeTools, DebugInfo, Finding, Firmware, Library, Outcome, Pack, Port } from '@anu/contract';
+import { languageOf, MAIN_SKETCH, mainOf, pythonError, whyNot } from '@anu/document';
 
 /** What the stand-in understood of a sketch. */
 export interface Pretend {
@@ -32,15 +33,17 @@ export function readPretend(hex: string): Pretend | null {
   }
 }
 
+/** The files a C++ compiler reads. */
+const inC = (file: string): boolean => /\.(ino|h|c|cpp)$/.test(file);
 const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/\/\/.*$/gm, '');
 
 export function pretendOf(sketch: Readonly<Record<string, string>>): Pretend {
   const code = Object.values(sketch).map(withoutComments).join('\n');
-  const waits = [...code.matchAll(/\bdelay\s*\(\s*(\d+)\s*\)/g)].map((m) => Number(m[1]));
+  const waits = [...code.matchAll(/\b(?:_delay_ms|delay)\s*\(\s*(\d+)\s*\)/g)].map((m) => Number(m[1]));
   const prints = [...code.matchAll(/\bSerial\.print(ln)?\s*\(\s*(?:"((?:[^"\\]|\\.)*)"|[^)]*)\s*\)/g)].map((m) => `${m[2] === undefined ? '%n' : m[2]}${m[1] ? '\r\n' : ''}`);
   return {
-    light: /\bdigitalWrite\s*\(\s*(LED_BUILTIN|13)\b/.test(code),
-    wait: waits[0] ?? 0,
+    light: /\bdigitalWrite\s*\(\s*(LED_BUILTIN|13)\b|\bPORT[BC] \^=|\bsbi PIN[BC]\b/.test(code),
+    wait: waits[0] ?? (/\bsbi PIN[BC]\b/.test(code) ? 500 : 0),
     prints,
     every: Math.max(50, waits.reduce((sum, ms) => sum + ms, 0)),
     listens: /\bSerial\.(read|readString|parseInt)\b/.test(code),
@@ -48,7 +51,7 @@ export function pretendOf(sketch: Readonly<Record<string, string>>): Pretend {
 }
 
 const HINTS: Readonly<Record<string, string>> = {
-  semicolon: 'A line is not finished. Put a semicolon ( ; ) at its end.',
+  semicolon: 'A line is not finished. Put a semicolon ; at its end.',
   bracket: 'A curly bracket is missing. Every { needs its }.',
   setup: 'Every sketch needs a setup() and a loop(), even when one of them is empty.',
 };
@@ -57,7 +60,7 @@ const HINTS: Readonly<Record<string, string>> = {
 export function issuesOf(sketch: Readonly<Record<string, string>>): BuildIssue[] {
   const issues: BuildIssue[] = [];
   const all = Object.values(sketch).map(withoutComments).join('\n');
-  for (const [file, text] of Object.entries(sketch)) {
+  for (const [file, text] of Object.entries(sketch).filter(([name]) => inC(name))) {
     const lines = withoutComments(text).split('\n');
     let open = 0;
     lines.forEach((line, i) => {
@@ -72,7 +75,7 @@ export function issuesOf(sketch: Readonly<Record<string, string>>): BuildIssue[]
     });
     if (open !== 0) issues.push({ level: 'error', file, line: lines.length, column: 1, text: open > 0 ? "expected '}' at end of input" : "expected declaration before '}' token", hint: HINTS.bracket! });
   }
-  for (const name of ['setup', 'loop']) if (!new RegExp(`\\bvoid\\s+${name}\\s*\\(`).test(all)) issues.push({ level: 'error', file: null, line: 0, column: 0, text: `undefined reference to \`${name}'`, hint: HINTS.setup! });
+  if (mainOf(Object.keys(sketch)) === MAIN_SKETCH) for (const name of ['setup', 'loop']) if (!new RegExp(`\\bvoid\\s+${name}\\s*\\(`).test(all)) issues.push({ level: 'error', file: null, line: 0, column: 0, text: `undefined reference to \`${name}'`, hint: HINTS.setup! });
   return issues;
 }
 
@@ -85,10 +88,15 @@ const ROOM: Readonly<Record<string, readonly [flash: number, memory: number]>> =
 
 const MB = 1024 * 1024;
 const PACKS: readonly Omit<Pack, 'installed'>[] = [
-  { id: 'arduino:avr', name: 'Arduino AVR Boards', newest: '1.8.8', download: 48 * MB, boards: [{ id: 'arduino:avr:uno', name: 'Arduino Uno' }, { id: 'arduino:avr:nano', name: 'Arduino Nano' }, { id: 'arduino:avr:mega', name: 'Arduino Mega 2560' }] },
-  { id: 'esp32:esp32', name: 'ESP32 boards', newest: '4.0.0', download: 527 * MB, boards: [{ id: 'esp32:esp32:esp32', name: 'ESP32 Dev Module' }] },
-  { id: 'esp8266:esp8266', name: 'ESP8266 boards', newest: '3.1.2', download: 114 * MB, boards: [{ id: 'esp8266:esp8266:nodemcuv2', name: 'NodeMCU 1.0' }] },
-  { id: 'rp2040:rp2040', name: 'Raspberry Pi Pico boards', newest: '5.0.0', download: null, boards: [{ id: 'rp2040:rp2040:rpipico', name: 'Raspberry Pi Pico' }] },
+  { id: 'arduino:avr', name: 'Arduino AVR Boards', newest: '1.8.8', download: 48 * MB, boards: [{ id: 'arduino:avr:uno', name: 'Arduino Uno' }, { id: 'arduino:avr:nano', name: 'Arduino Nano' }, { id: 'arduino:avr:nano:cpu=atmega328old', name: 'Arduino Nano (old bootloader)' }, { id: 'arduino:avr:mega', name: 'Arduino Mega or Mega 2560' }, { id: 'arduino:avr:leonardo', name: 'Arduino Leonardo' }, { id: 'arduino:avr:micro', name: 'Arduino Micro' }, { id: 'arduino:avr:pro', name: 'Arduino Pro Mini (5 V, 16 MHz)' }] },
+  { id: 'arduino:mbed_rp2040', name: 'Arduino Mbed OS RP2040 Boards', newest: '4.6.0', download: 108 * MB, boards: [{ id: 'arduino:mbed_rp2040:pico', name: 'Raspberry Pi Pico' }] },
+  { id: 'esp32:esp32', name: 'ESP32 boards', newest: '3.3.12', download: 1729 * MB, maker: 'Espressif', note: 'A very large download, and it takes even more room once it is unpacked. MicroPython on an ESP32 does not need it.', boards: [{ id: 'esp32:esp32:esp32', name: 'ESP32 Dev Module' }, { id: 'esp32:esp32:esp32s3', name: 'ESP32-S3 Dev Module' }, { id: 'esp32:esp32:esp32c3', name: 'ESP32-C3 Dev Module' }] },
+  { id: 'esp8266:esp8266', name: 'ESP8266 boards', newest: '3.1.2', download: 109 * MB, maker: 'the ESP8266 community', note: 'It needs Python 3, which most Linux computers have.', boards: [{ id: 'esp8266:esp8266:nodemcuv2', name: 'NodeMCU 1.0 (ESP8266)' }, { id: 'esp8266:esp8266:d1_mini', name: 'WEMOS D1 mini (ESP8266)' }] },
+  { id: 'STMicroelectronics:stm32', name: 'STM32 boards', newest: '3.1.0', download: null, maker: 'STMicroelectronics', note: 'To put a program on the board, STM32CubeProgrammer from ST has to be installed too.', boards: [{ id: 'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8', name: 'Blue Pill (STM32F103C8)' }] },
+];
+const FIRMWARE: readonly Firmware[] = [
+  { id: 'RPI_PICO', name: 'Raspberry Pi Pico', version: '1.29.0', download: 680_960, by: 'drive', boards: ['arduino:mbed_rp2040:pico'] },
+  { id: 'ESP32_GENERIC', name: 'ESP32', version: '1.29.0', download: 1_790_544, by: 'port', boards: ['esp32:esp32:esp32'] },
 ];
 const LIBRARIES: readonly Omit<Library, 'installed'>[] = [
   { name: 'Servo', author: 'Arduino', about: 'Turns a servo motor to an angle.', newest: '1.2.2' },
@@ -184,6 +192,21 @@ export function browserCode(known: KnownPrograms = () => null): BrowserCode {
     return { ok: true };
   };
 
+  /** What the stand-in does with a Python program: it prints the fixed texts, and knows one mistake, a name nobody made. */
+  const python = async (files: Readonly<Record<string, string>>, port: string): Promise<Outcome> => {
+    if (!mood.ports.some((p) => p.id === port)) return { ok: false, text: 'The board is no longer plugged in.' };
+    if (!mood.findings.every((f) => f.state !== 'problem')) return { ok: false, text: 'The board does not answer as MicroPython does. Put MicroPython on it first.' };
+    if (!(await work('Sending the program to the board…', 2))) return { ok: false, text: 'Stopped.' };
+    const main = files['main.py'] ?? '';
+    for (const [, text] of main.matchAll(/\bprint\("([^"]*)"\)/g)) hear({ type: 'serial', text: `${text}\r\n` });
+    const wrong = main.split('\n').findIndex((line) => /^\s*nobody\b/.test(line));
+    const traceback = `Traceback (most recent call last):\r\n  File "<stdin>", line ${wrong + 1}, in <module>\r\nNameError: name 'nobody' isn't defined\r\n`;
+    if (wrong >= 0) hear({ type: 'serial', text: traceback });
+    const issue = wrong < 0 ? null : pythonError(traceback, new Set(Object.keys(files)));
+    if (issue || !/\bwhile True:/.test(main)) setTimeout(() => hear({ type: 'python-ended', issues: issue ? [issue] : [] }), mood.pace);
+    return { ok: true };
+  };
+
   return {
     pretend(change) {
       mood = { ...mood, ...change };
@@ -198,6 +221,10 @@ export function browserCode(known: KnownPrograms = () => null): BrowserCode {
     },
     async build(sketch, board, options): Promise<BuildResult> {
       const failed = (reason: Extract<BuildResult, { ok: false }>['reason'], text: string, issues: readonly BuildIssue[] = []): BuildResult => ({ ok: false, reason, issues, text });
+      if (mainOf(Object.keys(sketch)) === 'main.py') return failed('failed', 'A Python program is not built: the board reads it as it is.');
+      const language = languageOf(Object.keys(sketch));
+      const why = language && whyNot(language.id, board);
+      if (why !== undefined) return failed('failed', why);
       if (!mood.tools) return failed('no-tools', 'The build tools (arduino-cli) are not installed yet.');
       const pack = PACKS.find((p) => p.boards.some((b) => b.id === board));
       if (!pack || !kept.packs.includes(pack.id)) return failed('no-pack', `The board pack “${pack?.name ?? board}” is not installed yet.`);
@@ -208,7 +235,7 @@ export function browserCode(known: KnownPrograms = () => null): BrowserCode {
       const [flash, memory] = ROOM[board] ?? [1310720, 327680];
       const words = [...code.matchAll(/"((?:[^"\\]|\\.)*)"/g)].reduce((sum, m) => sum + m[1]!.length + 1, 0);
       program = `build-${++builds}`;
-      const virtual = board in ROOM && board !== 'arduino:avr:mega';
+      const virtual = board in ROOM;
       // Like the real tools: without a debug build of its own, a program is built as always.
       const found = virtual ? ((options?.debug ? known(sketch, board, true) : null) ?? known(sketch, board)) : null;
       const real = typeof found === 'string' ? { hex: found } : found;
@@ -250,6 +277,21 @@ export function browserCode(known: KnownPrograms = () => null): BrowserCode {
       return { ok: true };
     },
     examine: async (port) => (port !== null && mood.ports.some((p) => p.id === port) ? mood.findings : [{ check: 'cable', state: 'problem', text: 'No board was found. Plug it in with a USB cable that can carry data.' }]),
+    runPython: python,
+    savePython: python,
+    async stopPython() {
+      hear({ type: 'serial', text: 'KeyboardInterrupt: \r\n>>> ' });
+      hear({ type: 'python-ended', issues: [] });
+      return { ok: true };
+    },
+    firmware: async () => FIRMWARE,
+    async installFirmware(id, port) {
+      const wanted = FIRMWARE.find((f) => f.id === id);
+      if (!wanted || !mood.ports.some((p) => p.id === port && (p.drive === true) === (wanted.by === 'drive'))) return { ok: false, text: 'The board is no longer there.' };
+      if (!mood.online) return { ok: false, text: OFFLINE };
+      if (!(await work('Downloading MicroPython…', 4)) || !(await work('Writing MicroPython to the board. Do not unplug it.', 4))) return { ok: false, text: 'Stopped.' };
+      return { ok: true };
+    },
     async openSerial(port, baud) {
       if (!mood.ports.some((p) => p.id === port)) return { ok: false, text: 'The board is no longer plugged in.' };
       if (serial) clearInterval(serial.timer);

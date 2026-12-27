@@ -28,7 +28,7 @@ class Link implements SimLink {
 
 const frame = (n: Netlist, seq: number, volts: number): Frame => ({
   type: 'frame', seq, rev: n.rev, running: true, time: seq, rate: 1,
-  volts: new Float32Array(n.netCount).fill(volts), amps: new Float32Array(20), meters: new Float32Array(n.parts.length * METER_VALUES), glow: new Float32Array(n.parts.length), warnings: [], scope: null,
+  volts: new Float32Array(n.netCount).fill(volts), amps: new Float32Array(20), meters: new Float32Array(n.parts.length * METER_VALUES), glow: new Float32Array(n.parts.length), shown: [], turned: [], warnings: [], scope: null,
 });
 
 let editor: Editor;
@@ -204,8 +204,17 @@ describe('a board and its program', () => {
     live.type(uno, 'not yet');
     live.setPower(true);
     link.take();
+    const starts = (): void => hear({ type: 'program-state', part: uno, state: 'loading' });
+    starts();
     hear({ type: 'serial-out', part: uno, text: 'Hello\r\n' });
     expect(printed).toEqual(['uno: Hello\r\n']);
+    // Another program: what is still on its way from the one before is not taken for its own.
+    live.setProgram(uno, ':other', 'Echo');
+    link.take();
+    hear({ type: 'serial-out', part: uno, text: 'Hello again\r\n' });
+    starts();
+    hear({ type: 'serial-out', part: uno, text: 'other\r\n' });
+    expect(printed).toEqual(['uno: Hello\r\n', 'uno: other\r\n']);
     live.type(uno, 'ping\n');
     // A board without a program hears nothing.
     live.type(r1, 'ping\n');

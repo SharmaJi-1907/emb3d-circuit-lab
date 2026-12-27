@@ -18,6 +18,10 @@ export type PacksTab = 'packs' | 'libraries';
 const SEARCH_AFTER = 250;
 const textOf = (error: unknown): string => (error instanceof Error && error.message ? error.message : 'Something unexpected went wrong.');
 
+/** An installed pack can have hundreds of boards. */
+const MOST_BOARDS = 8;
+const boardsOf = ({ boards }: Pack): string => boards.slice(0, MOST_BOARDS).map((b) => b.name).join(', ') + (boards.length > MOST_BOARDS ? ` and ${boards.length - MOST_BOARDS} more` : '');
+
 export function showPacks(needs: PacksNeeds, first: PacksTab = 'packs'): void {
   const { code } = needs;
   let tab = first;
@@ -76,7 +80,7 @@ export function showPacks(needs: PacksNeeds, first: PacksTab = 'packs'): void {
     return h(
       'li',
       { class: 'pack', 'data-pack': p.id },
-      h('div', { class: 'pack-words' }, h('strong', {}, p.name), h('span', { class: 'soft' }, p.boards.map((b) => b.name).join(', '))),
+      h('div', { class: 'pack-words' }, h('strong', {}, p.name), h('span', { class: 'soft' }, boardsOf(p)), p.maker !== undefined && h('span', { class: 'soft' }, `Made by ${p.maker}, not by Arduino.`), p.note !== undefined && h('span', { class: 'pack-note' }, p.note)),
       h('div', { class: 'pack-state' }, p.installed === null ? h('span', {}, 'Not installed') : h('span', { class: 'installed' }, icon('check'), `Installed, version ${p.installed}`), h('span', { class: 'soft' }, p.installed === null ? size : `Newest: ${p.newest}`)),
       p.installed === null ? button('Install', 'main', p.name, () => void work(`Getting ${p.name}…`, () => code.installPack(p.id))) : button('Remove', '', p.name, () => void remove()),
     );

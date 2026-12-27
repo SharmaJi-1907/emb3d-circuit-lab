@@ -7,6 +7,7 @@ import { answer, cannot, fact, value, type Asked } from './asked.ts';
 import { plainName } from './parts.ts';
 import { article, capital, listWords, read, show, wordsIn, type Token, type Unit } from './text.ts';
 import type { Action, Answer, Known, Value } from './types.ts';
+import { usualId, unknownModel } from './usual-boards.ts';
 import { conceptOf } from './words.ts';
 
 interface Pin {
@@ -38,11 +39,21 @@ interface Board {
   readonly usual?: string;
   /** The words that name it. */
   readonly words: ReadonlySet<string>;
+  /** Only the words of its full name. */
+  readonly full: ReadonlySet<string>;
 }
 
 const PLAIN = new Set(['a', 'the', 'of', 'and', 'or', 'board', 'dev', 'module', 'kit']);
 /** The words that name a board. What is in brackets after the name, such as "(30 pins)", is no name. */
-const nameWords = (...names: readonly string[]): Set<string> => new Set(names.flatMap((n) => wordsIn(plainName(n)).flatMap((w) => w.split('-'))).filter((w) => w && !PLAIN.has(w)));
+const nameWords = (...names: readonly string[]): Set<string> => new Set(names.flatMap((n) => spellings(wordsIn(plainName(n)))).filter((w) => w && !PLAIN.has(w)));
+const fullName = (name: string): Set<string> => new Set(wordsIn(plainName(name)).flatMap((w) => w.split('-')));
+/** "ESP32-C3-DevKitM-1" by each of its words, and by two of them together: "esp32-c3" and "esp32c3", also "pico2" and "2w". */
+const spellings = (words: readonly string[]): string[] => {
+  const all = words.flatMap((w) => w.split('-'));
+  return all.flatMap((w, i) => (i ? [w, `${all[i - 1]}-${w}`, `${all[i - 1]}${w}`] : [w]));
+};
+/** Whether a word of a question is one of those. "2 W" has been read as two watts, and "4.0" as a number. */
+const names = (board: Board, token: Token): boolean => token.text.split(/[ .]/).every((w) => board.words.has(w)) || board.words.has(token.text.replaceAll(' ', ''));
 /** What is printed beside a pin, as it reads in a sentence: `~3` is pin 3. */
 const labelOf = (name: string): string => {
   const plain = name.startsWith('~') ? name.slice(1) : name;
@@ -82,6 +93,7 @@ function fromDef(def: BoardDef, part: PartDef | undefined): Board {
     sources: def.sources,
     ...(usual === undefined ? {} : { usual }),
     words: nameWords(def.name, def.id, part?.name ?? ''),
+    full: fullName(def.name),
   };
 }
 
@@ -99,6 +111,7 @@ function fromPart(part: PartDef): Board {
     }),
     sources: pinSources.length ? pinSources : part.sources,
     words: nameWords(part.name, part.type),
+    full: fullName(part.name),
   };
 }
 
@@ -121,6 +134,8 @@ export function boardsOf(known: Known): readonly Board[] {
 
 /** R3 and V1: one letter and a number. In a board's name it is its version, and in a circuit it is the name of a part. */
 const isMark = (word: string): boolean => /^[a-z]\d{1,2}$/.test(word);
+/** The 2 of "Pico 2" and the W of "Pico W" name a board only right after another word of it: "pin 2 of the Pico" does not. */
+const isShort = (word: string): boolean => /^(\d+|[a-z]|\d ?[a-z]|\d\.\d)$/.test(word);
 
 /**
  * The words of a question that name a board. A version mark names one only beside another word of the same board:
@@ -128,9 +143,15 @@ const isMark = (word: string): boolean => /^[a-z]\d{1,2}$/.test(word);
  */
 export function boardNaming(asked: Asked): Token[] {
   const boards = boardsOf(asked.known);
-  const named = asked.words.filter((t) => boards.some((b) => b.words.has(t.text)));
-  const strong = named.filter((t) => !isMark(t.text));
-  return named.filter((t) => !isMark(t.text) || boards.some((b) => b.words.has(t.text) && strong.some((s) => b.words.has(s.text))));
+  const named = asked.words.filter((t) => boards.some((b) => names(b, t)));
+  const strong = named.filter((t) => !isMark(t.text) && !isShort(t.text));
+  const out: Token[] = [];
+  for (const t of named) {
+    const before = asked.all[asked.all.indexOf(t) - 1];
+    const beside = isShort(t.text) ? out.filter((o) => o === before) : isMark(t.text) ? strong : [t];
+    if (beside.some((o) => boards.some((b) => names(b, t) && names(b, o)))) out.push(t);
+  }
+  return out;
 }
 
 const starts = (words: ReadonlySet<string>, ...heads: readonly string[]): boolean => [...words].some((w) => heads.some((h) => w.startsWith(h) && /^\d*$/.test(w.slice(h.length))));
@@ -175,6 +196,7 @@ const KINDS: Readonly<Record<string, Unit>> = { voltage: 'V', current: 'A' };
 const UNDERSTOOD = ['pins', 'board', 'all', 'works', 'input', 'output', 'only', 'not', 'care', 'limit', ...Object.keys(KINDS), ...Object.keys(CAN)];
 
 const the = (board: Board): string => `the ${board.name}`;
+const idOf = (board: Board): string | undefined => board.def?.id ?? board.part?.board;
 const pinText = (pin: Pin): string => {
   const more = [
     ...pin.functions,
@@ -242,6 +264,16 @@ function labelList(pins: readonly Pin[]): string {
 const sayPins = (text: string): boolean => wordsIn(text).some((w) => w === 'pin' || w === 'pins');
 const isAre = (count: number): string => (count === 1 ? 'is' : 'are');
 
+/** "Can I connect 5 V to a pin": the 5 V is what goes in, and not the pin 5V. */
+const isApplied = (asked: Asked, token: Token): boolean => asked.has('connect') && token.quantity?.unit === 'V' && !token.quantity.bare;
+
+/** What decides whether a limit is the same on two boards: that of the pins the question names, else of all pins for signals. */
+function limitsOn(board: Board, kind: string, named: readonly Token[]): string {
+  const pins = named.flatMap((t) => pinsNamed(board, t));
+  const values = (pins.length ? pins : board.pins.filter(forSignals)).map((p) => (kind === 'voltage' ? p.volts : p.amps) ?? 'unknown');
+  return [...new Set(values)].sort().join();
+}
+
 export function boardAnswer(asked: Asked): Answer | null {
   const { known } = asked;
   const boards = boardsOf(known);
@@ -259,8 +291,18 @@ export function boardAnswer(asked: Asked): Answer | null {
     });
   }
 
+  const other = unknownModel(asked.all, (name, model) => boards.some((b) => b.words.has(name) && b.words.has(model.replaceAll(' ', ''))));
+  if (other) {
+    const usual = boards.find((b) => idOf(b) === other.id);
+    return cannot('board', {
+      title: 'Another board',
+      text: `Anu has no data for the “${other.said}”.${usual ? ` It does for ${the(usual)}, but the pins and limits of the two can differ.` : ''}`,
+      related: usual ? [`Pins of ${the(usual)}`] : ['Which boards do you know?'],
+    });
+  }
+
   const naming = boardNaming(asked);
-  let found = boards.filter((b) => naming.every((t) => b.words.has(t.text)));
+  let found = boards.filter((b) => naming.every((t) => names(b, t)));
   let fromCircuit = false;
   if (!naming.length) {
     const inCircuit = new Set([...(known.circuit?.parts.values() ?? [])].map((p) => p.type));
@@ -270,6 +312,27 @@ export function boardAnswer(asked: Asked): Answer | null {
   }
   const asksPins = asked.has('pins');
   const left = asked.rest(UNDERSTOOD, (t) => naming.includes(t));
+
+  // A short name such as "Uno" means its usual board, and "Pico 2" the board without more in its name: not the Pico 2 W.
+  // A wrong limit breaks things, so where the boards differ in it, the question comes back.
+  let alike: readonly Board[] = [];
+  const usual = naming.length && found.length > 1 ? (found.find((b) => idOf(b) === usualId(naming)) ?? found.find((b) => found.every((o) => [...b.full].every((w) => o.full.has(w))))) : undefined;
+  if (usual) {
+    const kinds = Object.keys(KINDS).filter((k) => asked.has(k) || (k === 'voltage' && left.some((t) => t.quantity?.unit === 'V')));
+    const pins = left.filter((t) => !isApplied(asked, t) && pinsNamed(usual, t).length > 0);
+    const fitting = found.filter((b) => pins.every((t) => pinsNamed(b, t).length > 0));
+    const fullyNamed = [...usual.full].every((w) => naming.some((t) => t.text.split(/[ .]/).includes(w)));
+    const differ = kinds.length ? kinds.some((k) => fitting.some((b) => limitsOn(b, k, pins) !== limitsOn(usual, k, pins))) : asked.has('limit', 'care');
+    if (differ && !fullyNamed) {
+      return cannot('board', {
+        title: 'Which board?',
+        text: `Which board? The limits of ${listWords(fitting.map(the))} are not the same. Name one of them in your question.`,
+        related: fitting.slice(0, 3).map((b) => (kinds[0] ? `Max ${kinds[0]} of a pin of ${the(b)}` : `What is ${the(b)}?`)),
+      });
+    }
+    alike = fullyNamed ? [] : found.filter((b) => b !== usual);
+    found = [usual];
+  }
   // "What is PWM" names no board and asks for no pins: Anu has no data on what a word means. With one board in the
   // circuit, a pin of it can be asked for by its name alone: "what is A4".
   const itsPin = fromCircuit && left.some((t) => !t.quantity && pinsNamed(found[0]!, t).length > 0);
@@ -289,7 +352,25 @@ export function boardAnswer(asked: Asked): Answer | null {
     });
   }
 
-  const board = found[0]!;
+  const said = answerOn(asked, found[0]!, { fromCircuit, naming, caps, left });
+  if (!said || !alike.length) return said;
+  return { ...said, text: `${said.text} This is for ${the(found[0]!)}, and Anu also has data for ${listWords(alike.map(the))}: ask with that name.`, related: [...said.related, `Pins of ${the(alike[0]!)}`] };
+}
+
+interface Heard {
+  /** The board is the only one in the circuit, and the question did not name it. */
+  readonly fromCircuit: boolean;
+  readonly naming: readonly Token[];
+  /** The concepts of `CAN` in the question. */
+  readonly caps: readonly string[];
+  /** The words that are not explained yet. */
+  readonly left: readonly Token[];
+}
+
+/** The answer about one board. */
+function answerOn(asked: Asked, board: Board, { fromCircuit, naming, caps, left }: Heard): Answer | null {
+  const { known } = asked;
+  const asksPins = asked.has('pins');
   const def = board.def;
   const where = fromCircuit ? `${the(board)} in your circuit` : the(board);
   const sources = board.sources.length ? board.sources : [{ for: 'the pins', title: `Anu's data for ${the(board)}` }];
@@ -315,7 +396,7 @@ export function boardAnswer(asked: Asked): Answer | null {
     byHead.set(token, pins);
     heads.add(asked.words[before]!);
   }
-  const named = left.filter((t) => !heads.has(t)).map((t) => ({ token: t, pins: byHead.get(t) ?? pinsNamed(board, t) }));
+  const named = left.filter((t) => !heads.has(t)).map((t) => ({ token: t, pins: byHead.get(t) ?? (isApplied(asked, t) ? [] : pinsNamed(board, t)) }));
   const others = named.filter((n) => !n.pins.length).map((n) => n.token);
   const pins = [...new Set(named.flatMap((n) => n.pins))];
   // The warnings of the board that speak of these kinds of value only. The warnings are written for a beginner. One

@@ -9,9 +9,11 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@anu/boards": "0.1.0",
     "@anu/contract": "0.1.0",
     "@anu/parts": "0.1.0",
-    "avr8js": "^0.21.1"
+    "avr8js": "^0.21.1",
+    "rp2040-wasm": "0.2.0"
   },
   "scripts": {
     "typecheck": "tsc -p . && tsc -p vendor/bredbord"

@@ -1,10 +1,14 @@
-// Which boards the code can be built for, and which of them can run inside the circuit.
+// Which boards a program can be written for, and which of them can run inside the circuit.
 import type { BoardId, Circuit, Pack, Part, PartDef } from '@anu/contract';
+import type { LanguageId } from '@anu/document';
 
-/** The parts that hold a virtual chip, and what arduino-cli calls each of them. */
-const BUILD: Readonly<Record<string, BoardId>> = {
-  'arduino-uno': 'arduino:avr:uno',
-  'arduino-nano': 'arduino:avr:nano',
+/** The parts that hold a virtual chip, what arduino-cli calls each of them, and what can run on it inside Anu. */
+export const VIRTUAL: Readonly<Record<string, { readonly board: BoardId; readonly runs: 'hex' | 'uf2' | 'python-only' }>> = {
+  'arduino-uno': { board: 'arduino:avr:uno', runs: 'hex' },
+  'arduino-nano': { board: 'arduino:avr:nano', runs: 'hex' },
+  'arduino-mega': { board: 'arduino:avr:mega', runs: 'hex' },
+  pico: { board: 'arduino:mbed_rp2040:pico', runs: 'uf2' },
+  'esp32-devkit-v1': { board: 'esp32:esp32:esp32', runs: 'python-only' },
 };
 
 export interface BoardChoice {
@@ -14,18 +18,24 @@ export interface BoardChoice {
   readonly part?: string;
 }
 
-/** Boards with a virtual chip first, then every board of the installed packs. */
+/** Boards with a virtual chip first, then every other board that is known, also when its pack still has to be downloaded. */
 export function boardChoices(parts: readonly PartDef[], packs: readonly Pack[]): BoardChoice[] {
-  const virtual = parts.flatMap((def): BoardChoice[] => {
-    const id = BUILD[def.type];
-    return id ? [{ id, name: def.name, part: def.type }] : [];
+  const virtual = Object.entries(VIRTUAL).flatMap(([type, { board }]): BoardChoice[] => {
+    const def = parts.find((p) => p.type === type);
+    return def ? [{ id: board, name: def.name, part: type }] : [];
   });
   const known = new Set(virtual.map((b) => b.id));
-  const others = packs.filter((p) => p.installed !== null).flatMap((p) => p.boards.filter((b) => !known.has(b.id)));
-  return [...virtual, ...others];
+  return [...virtual, ...packs.flatMap((p) => p.boards.filter((b) => !known.has(b.id)))];
 }
 
 /** The boards in a circuit that can run a program, in the order they were put down. */
-export const boardParts = (circuit: Circuit): Part[] => [...circuit.parts.values()].filter((p) => p.type in BUILD);
+export const boardParts = (circuit: Circuit): Part[] => [...circuit.parts.values()].filter((p) => p.type in VIRTUAL);
 
-export const buildIdOf = (part: Part): BoardId | undefined => BUILD[part.type];
+export const buildIdOf = (part: Part): BoardId | undefined => VIRTUAL[part.type]?.board;
+
+/** Whether a program in this language can run on the part inside the circuit. */
+export function runsInside(type: string | undefined, language: LanguageId): boolean {
+  const runs = type === undefined ? undefined : VIRTUAL[type]?.runs;
+  if (runs === undefined) return false;
+  return language === 'python' ? runs !== 'hex' : runs !== 'python-only';
+}

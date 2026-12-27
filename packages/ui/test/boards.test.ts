@@ -1,14 +1,13 @@
-// The 3D Boards screen without a browser: which pins the table lists, where the camera stands, what the model is made of
+// The boards of the Library without a browser: which pins the table lists, where the camera stands, what the model is made of
 // and what the pointer finds. The model is checked by its data (where its pieces are), never by its picture.
 import { BOARDS, boardOf, notesOf } from '@anu/boards';
 import type { BoardDef } from '@anu/contract';
-import { PARTS } from '@anu/parts';
 import { Box3, InstancedMesh, Matrix4, Vector3, type BufferGeometry, type Material, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { COLOUR_NAMES, makeLook, type Palette } from '../src/boards/look.ts';
 import { buildBoard } from '../src/boards/model.ts';
 import { between, eyeOf, fitDistance, moved, rightOf, sameView, turned, upOf, viewOf, zoomed, type Vec3 } from '../src/boards/orbit.ts';
-import { filterCounts, FILTERS, findPins, limitsOf, partFor, pinLine, stepPin } from '../src/boards/pins.ts';
+import { filterCounts, FILTERS, findPins, limitsOf, pinLine, stepPin } from '../src/boards/pins.ts';
 import { boundsOf, footprint, freeSpot, headerPins, hit, labelBox, labelSpots, legsOf, lookOf, MIN_ROOM, mouthOf, PITCH, pinShapes, targetsOf, toWorld } from '../src/boards/shape.ts';
 
 const [uno, nano, esp32] = [boardOf('uno')!, boardOf('nano')!, boardOf('esp32-devkit-v1')!];
@@ -66,12 +65,6 @@ describe('the table of pins', () => {
     expect(stepPin(list, 'd13', false)?.id).toBe('d10');
     expect(stepPin(list, 'd10', true)?.id).toBe('d13');
     expect(stepPin([], null, false)).toBeUndefined();
-  });
-
-  it('knows which part of the circuit stands for a board', () => {
-    expect(partFor(uno, PARTS)?.type).toBe('arduino-uno');
-    expect(partFor(nano, PARTS)?.type).toBe('arduino-nano');
-    expect(partFor(esp32, PARTS)).toBeUndefined();
   });
 });
 
@@ -149,6 +142,16 @@ describe('what a board is made of', () => {
     }
   });
 
+  it('has bare upright pins where the plastic round them is low, and holes where it is high', () => {
+    const nucleo = boardOf('nucleo-f401re')!;
+    const styles = (name: RegExp): string[] => {
+      const at = solid(nucleo, name);
+      return [lookOf(nucleo, at), ...new Set(pinShapes(nucleo).filter((s) => s.holder === at).map((s) => `${s.style} ${s.top.toFixed(2)}`))];
+    };
+    expect(styles(/^CN6: Arduino header/)).toEqual(['socket', 'socket 8.50']);
+    expect(styles(/^CN7: ST morpho header/)).toEqual(['post', 'post 8.54']);
+  });
+
   it('draws each part of the Uno as what it is, from its place and its size alone', () => {
     const look = (name: RegExp): string => lookOf(uno, solid(uno, name));
     expect(look(/^USB socket/)).toBe('plug');
@@ -195,11 +198,15 @@ describe('what a board is made of', () => {
     const spots = labelSpots(board);
     expect(spots.length).toBe(board.pins.length);
     const printed = spots.filter((s) => s.room >= MIN_ROOM);
-    // Most names have room. Those that have none are left out, as on the real board.
-    expect(printed.length).toBeGreaterThan(board.pins.length * 0.8);
+    // Most names have room. Those that have none are left out, as on the real board: the smallest boards are all chip.
+    if ([uno, nano, esp32].includes(board)) expect(printed.length).toBeGreaterThan(board.pins.length * 0.8);
     for (const spot of printed) {
       const at = pin(board, spot.pin);
-      expect(spot.runs).toBe(at.x < board.size[0] / 2 ? 'right' : 'left');
+      // Three pins side by side at an end of the board, as on the Pico, have their names above or below them.
+      const beside = (dx: number, dy: number): boolean => board.pins.some((p) => Math.abs(Math.abs(p.x - at.x) - dx) < 0.06 && Math.abs(Math.abs(p.y - at.y) - dy) < 0.06);
+      const across = !beside(0, PITCH) && beside(PITCH, 0);
+      if (across) expect(spot.runs).toBe(at.y < board.size[1] / 2 ? 'down' : 'up');
+      else expect(spot.runs).toBe(at.x < board.size[0] / 2 ? 'right' : 'left');
       const [l, t, r, b] = labelBox(spot);
       expect(l).toBeGreaterThanOrEqual(0);
       expect(r).toBeLessThanOrEqual(board.size[0]);
@@ -215,6 +222,8 @@ describe('what a board is made of', () => {
 
   it.each(each)('%s: prints its own name where nothing else is', (_, board) => {
     const free = freeSpot(board);
+    // A board no larger than a stamp has no room for its name, and none is printed.
+    if (![uno, nano, esp32].includes(board) && !free) return;
     expect(free).not.toBeNull();
     const [l, t, r, b] = free!;
     expect(Math.min(r - l, b - t)).toBeGreaterThanOrEqual(2.5);
@@ -232,7 +241,7 @@ describe('what a board is made of', () => {
       expect(hit(targets, [x, 200, z], [0, -1, 0])?.pin, p.id).toBe(p.id);
     }
     board.solids.forEach((s, i) => {
-      if (lookOf(board, i) === 'socket' || lookOf(board, i) === 'strip' || (s.z ?? 0) < 0) return;
+      if (['socket', 'post', 'strip'].includes(lookOf(board, i)) || (s.z ?? 0) < 0) return;
       const covered = board.solids.some((o, j) => j !== i && (o.z ?? 0) > (s.z ?? 0) && footprint(o)[0] < s.at[0] && footprint(o)[2] > s.at[0] && footprint(o)[1] < s.at[1] && footprint(o)[3] > s.at[1]);
       if (covered) return;
       const [x, , z] = toWorld(board, s.at[0], s.at[1]);
@@ -240,11 +249,23 @@ describe('what a board is made of', () => {
     });
     // Beside the board there is nothing, and on its bare top only the board.
     expect(hit(targets, [500, 200, 0], [0, -1, 0])).toBeUndefined();
-    const [l, t, r, b] = freeSpot(board)!;
+    const spot = freeSpot(board);
+    if (!spot) return;
+    const [l, t, r, b] = spot;
     const [x, , z] = toWorld(board, (l + r) / 2, (t + b) / 2);
     const bare = hit(targets, [x, 200, z], [0, -1, 0]);
     expect(bare).toBeDefined();
     expect([bare?.pin, bare?.solid]).toEqual([undefined, undefined]);
+  });
+
+  it('tells the contacts of an edge connector apart, which stand closer than pins', () => {
+    const at = [0, 1, 2, 3].map((i) => ({ id: `p${i}`, name: String(i), kind: 'digital' as const, functions: [], volts: null, amps: null, x: 10 + i * 1.27, y: 40 }));
+    const edge: BoardDef = { ...uno, id: 'edge', pins: at, solids: [] };
+    for (const p of at)
+      for (const off of [-0.6, 0, 0.6]) {
+        const [x, , z] = toWorld(edge, p.x + off, p.y);
+        expect(hit(targetsOf(edge), [x, 200, z], [0, -1, 0])?.pin).toBe(p.id);
+      }
   });
 
   it('finds the pins of the Nano from below too, but not those of the Uno, which do not come through', () => {
@@ -281,7 +302,8 @@ describe('the 3D model, by its data', () => {
       // The two contacts of a socket lie on both sides of its middle; a pin of a strip stands on it.
       const near = gold.filter((g) => Math.abs(g.z - z) < 0.01 && Math.abs(g.x - x) < 0.5);
       expect(near.length, p.id).toBeGreaterThan(0);
-      expect(near.reduce((sum, g) => sum + g.x, 0) / near.length).toBeCloseTo(x, 6);
+      // Three.js keeps places as 32-bit numbers: at 25 mm they are right to a millionth of a millimetre, not better.
+      expect(near.reduce((sum, g) => sum + g.x, 0) / near.length).toBeCloseTo(x, 5);
     }
     const box = new Box3().setFromObject(model.group);
     const { min, max } = boundsOf(board);

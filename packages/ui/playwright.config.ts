@@ -10,7 +10,8 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  reporter: [['list']],
+  // On GitHub the failed tests are also named on the pull request.
+  reporter: process.env.CI ? [['list'], ['github']] : [['list']],
   use: {
     ...devices['Desktop Chrome'],
     channel: 'chrome',
@@ -18,6 +19,8 @@ export default defineConfig({
     viewport: { width: 1366, height: 768 },
     colorScheme: 'dark',
     screenshot: 'only-on-failure',
+    // Without this, Chrome on a computer without a graphics card may refuse 3D altogether.
+    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
   },
   webServer: {
     command: `${VITE} build && ${VITE} preview`,

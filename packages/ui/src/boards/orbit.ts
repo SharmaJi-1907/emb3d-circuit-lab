@@ -12,7 +12,8 @@ export interface Orbit {
   readonly tilt: number;
 }
 
-export type ViewName = 'start' | 'top' | 'front' | 'side' | 'under';
+/** `start` shows a board, `part` a small part: from higher up, so that it hides few of its own legs. */
+export type ViewName = 'start' | 'part' | 'top' | 'front' | 'back' | 'side' | 'under';
 
 /** Straight above and straight below are allowed: the camera's "up" is worked out, not fixed. */
 const TILT = [0, Math.PI] as const;
@@ -62,8 +63,10 @@ export function fitDistance(radius: number, aspect: number): number {
 export function viewOf(name: ViewName, middle: Vec3, radius: number, aspect: number): Orbit {
   const angles: Readonly<Record<ViewName, readonly [around: number, tilt: number]>> = {
     start: [-0.6, 0.85],
+    part: [-0.4, 0.68],
     top: [0, 0],
     front: [0, Math.PI / 2],
+    back: [Math.PI, Math.PI / 2],
     side: [Math.PI / 2, Math.PI / 2],
     under: [0, Math.PI],
   };

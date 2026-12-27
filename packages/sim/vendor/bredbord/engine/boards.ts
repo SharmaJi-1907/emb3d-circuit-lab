@@ -1,7 +1,7 @@
 // The microcontroller boards: what each is called, which of its header pins are which, and what it takes and gives
 // when it comes to power.
 
-import { NANO_PIN_NAMES, type PartDef } from './parts';
+import { ESP32_PIN_NAMES, ESP32_POWER, MEGA_PIN_NAMES, MEGA_POWER, NANO_PIN_NAMES, PICO_PIN_NAMES, PICO_POWER, type PartDef } from './parts';
 import { NANO_POWER } from './sim/nano';
 
 export interface Board {
@@ -27,7 +27,7 @@ export interface Board {
   reset?: RegExp;
 }
 
-export type BoardKind = 'nano';
+export type BoardKind = 'nano' | 'mega' | 'pico' | 'esp32';
 
 export const BOARDS: Readonly<Record<BoardKind, Board>> = {
   nano: {
@@ -41,6 +41,49 @@ export const BOARDS: Readonly<Record<BoardKind, Board>> = {
     plus: NANO_POWER.v5,
     io: /^[DA]\d/,
     analog: /^A\d/,
+  },
+  mega: {
+    name: 'Mega',
+    pins: MEGA_PIN_NAMES,
+    v5: MEGA_POWER.v5,
+    v3: MEGA_POWER.v3,
+    gnd: MEGA_POWER.gnd,
+    amps3: 0.05,
+    feed: { pin: MEGA_POWER.vin, volts: '7 to 12 V' },
+    plus: MEGA_POWER.v5,
+    io: /^[DA]\d/,
+    analog: /^A\d/,
+  },
+  pico: {
+    name: 'Pico',
+    pins: PICO_PIN_NAMES,
+    v5: PICO_POWER.vbus,
+    v3: PICO_POWER.v3,
+    gnd: PICO_POWER.gnd,
+    amps3: 0.3,
+    feed: { pin: PICO_POWER.vsys, volts: '1.8 to 5.5 V' },
+    plus: PICO_POWER.v3,
+    io: /^GP\d/,
+    analog: /^GP2[678]\b/,
+    // The RP2040 stands half a volt more than its 3.3 V supply.
+    most: 3.8,
+    reset: /^RUN$/,
+  },
+  esp32: {
+    name: 'ESP32',
+    pins: ESP32_PIN_NAMES,
+    v5: ESP32_POWER.v5,
+    v3: ESP32_POWER.v3,
+    gnd: ESP32_POWER.gnd,
+    // What its regulator has over once the chip has had what WiFi takes.
+    amps3: 0.5,
+    feed: { pin: ESP32_POWER.v5, volts: '5 V' },
+    plus: ESP32_POWER.v3,
+    io: /^P\d/,
+    // Those that can be read with WiFi on too, and the ones that can't.
+    analog: /^P(3[2-69]|[024]|1[2-5]|2[5-7])\b/,
+    most: 3.7,
+    reset: /^EN$/,
   },
 };
 

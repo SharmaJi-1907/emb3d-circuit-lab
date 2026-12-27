@@ -54,7 +54,7 @@ test('a program built by the real compiler stops at a marked line, shows its var
   const headline = panel.getByRole('status');
   const value = (name: string) => panel.locator(`tr[data-var$="/${name}"] .var-value`).first();
 
-  await page.getByRole('tab', { name: 'With an Arduino' }).click();
+  await page.locator('.screens').getByRole('button', { name: 'Learn', exact: true }).click();
   await page.locator('[data-example="uno-blink"]').click();
   await page.locator('.screens').getByRole('button', { name: 'Code' }).click();
   await page.locator('.cm-content').click();
@@ -95,6 +95,6 @@ test('a program built by the real compiler stops at a marked line, shows its var
   await panel.getByRole('button', { name: 'Remove all stops' }).click();
   await page.keyboard.press('F5');
   await expect(headline).toHaveText('Running');
-  await page.locator('.screens').getByRole('button', { name: 'Circuit', exact: true }).click();
+  await page.locator('.screens').getByRole('button', { name: 'Design', exact: true }).click();
   await expect(page.getByLabel('Simulated time')).not.toHaveText(/^0\.0/);
 });

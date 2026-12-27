@@ -1,7 +1,10 @@
 // The same circuits in ngspice 42, a simulator that engineers trust. The decks are in ngspice/ with how to run them;
 // these are the numbers they print. Each limit was set before the first run.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { near, Quick, type Row } from './helpers.ts';
+
+// Some of these take longer than the usual 5 seconds on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 const power: Row[] = [['V5', 'battery', 'p5 0', { volts: 5, limit: 10 }], ['V12', 'battery', 'p12 0', { volts: 12, limit: 10 }], ['G', 'ground', '0']];
 

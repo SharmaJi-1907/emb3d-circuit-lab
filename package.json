@@ -1,24 +1,32 @@
 {
-  "name": "emb3d-circuit-lab",
+  "name": "anu",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.1.0",
+  "description": "A free, offline electronics lab: draw a circuit, see it in 3D on a breadboard, program it and run it",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/SharmaJi-1907/emb3d-circuit-lab",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SharmaJi-1907/emb3d-circuit-lab.git"
+  },
+  "bugs": "https://github.com/SharmaJi-1907/emb3d-circuit-lab/issues",
+  "keywords": ["electronics", "circuit-simulator", "breadboard", "arduino", "raspberry-pi-pico", "esp32", "3d", "electron", "education"],
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "anu": "npm run start -w @anu/desktop",
+    "start": "npm run start -w @anu/desktop",
+    "anu": "npm run start",
     "anu:browser": "vite packages/ui",
     "anu:package": "npm run package -w @anu/desktop",
+    "website": "vite apps/website",
+    "website:build": "vite build apps/website",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run lint && npm run test:anu && npm run test:smoke",
+    "test": "npm run lint && npm run test:anu && npm run test:website",
     "test:anu": "npm run typecheck && npm run test:unit && npm run test:window",
     "test:unit": "vitest run",
     "test:window": "playwright test -c packages/ui",
     "test:desktop": "npm run build -w @anu/desktop && playwright test -c apps/desktop",
-    "test:smoke": "playwright test tests/smoke",
-    "test:report": "playwright show-report"
+    "test:website": "playwright test -c apps/website"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -4,6 +4,7 @@ import { readFile, readdir, stat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BoardId, CodeEvent, Library, Outcome, Pack } from '@anu/contract';
 import { NO_TOOLS } from './build.ts';
+import { KNOWN, knownPack, listFile } from './catalogue.ts';
 import { hider, type Cli, type Ended } from './cli.ts';
 import type { Kind, Work } from './work.ts';
 
@@ -21,30 +22,13 @@ export const isLibraryName = (name: unknown): name is string => typeof name === 
 export const isSearch = (search: unknown): search is string => typeof search === 'string' && search.length <= 100 && !/[\u0000-\u001f\u007f]/.test(search);
 
 const MAX_FOUND = 100;
+/** How much bigger than the size the user has seen a download may be before they are asked again. */
+const MAY_GROW = 1.1;
+const megabytes = (bytes: number): string => `${Math.round(bytes / (1024 * 1024))} MB`;
 const NO_LIST = 'The list of libraries is not on this computer yet. Download the build tools first: that fetches the list too.';
 
-/**
- * The packs Anu can offer before any list was downloaded. Sizes are the sum of the pack and its tools in Arduino's
- * package_index.json (read on 2026-12-27); board names are from the pack's boards.txt.
- */
-const KNOWN: readonly (Pack & { readonly sizes: Readonly<Record<string, number>> })[] = [
-  {
-    id: 'arduino:avr',
-    name: 'Arduino AVR Boards',
-    installed: null,
-    newest: '1.8.8',
-    download: null,
-    sizes: { 'linux-x64': 48_985_948, 'linux-arm64': 49_246_061 },
-    boards: [
-      { id: 'arduino:avr:uno', name: 'Arduino UNO' },
-      { id: 'arduino:avr:nano', name: 'Arduino Nano' },
-      { id: 'arduino:avr:mega', name: 'Arduino Mega or Mega 2560' },
-    ],
-  },
-];
-
-/** Which of a tool's files this computer would get. Linux only, so far. */
-const HOSTS: Readonly<Record<string, RegExp>> = { 'linux-x64': /^x86_64-.*linux-gnu$/, 'linux-arm64': /^(aarch64|arm64)-linux-gnu/ };
+/** Which of a tool's files this computer would get. */
+const HOSTS: Readonly<Record<string, RegExp>> = { 'linux-x64': /^x86_64-.*linux-gnu$/, 'linux-arm64': /^(aarch64|arm64)-linux-gnu/, 'win32-x64': /^(x86_64|i686)-mingw32$/ };
 
 /** A download line of arduino-cli: "avr-gcc@7.3.0 12.3 MiB / 34.7 MiB   35.4%". */
 export function progressOf(line: string): CodeEvent | undefined {
@@ -61,7 +45,7 @@ export class Packs {
   private readonly tell: (event: CodeEvent) => void;
   private readonly hide: (text: string) => string;
   private readonly host: string;
-  private index: { readonly stamp: string; readonly json: Json } | undefined;
+  private readonly indexes = new Map<string, { readonly stamp: string; readonly json: Json }>();
 
   constructor(cli: Cli, work: Work, tell: (event: CodeEvent) => void, host = `${process.platform}-${process.arch}`) {
     this.cli = cli;
@@ -71,17 +55,20 @@ export class Packs {
     this.host = host;
   }
 
-  /** Arduino's list of packs as it lies on this computer, read once for as long as the file stays the same. */
-  private async packIndex(): Promise<Json | undefined> {
-    const path = join(this.cli.folders.data, 'package_index.json');
+  /** The list a pack is in, as it lies on this computer, read once for as long as the file stays the same. Without a pack: Arduino's. */
+  private async packIndex(id = ''): Promise<Json | undefined> {
+    const list = knownPack(id)?.list;
+    const { data } = this.cli.folders;
+    const path = list === undefined ? join(data, 'package_index.json') : listFile(data, list);
     try {
       const info = await stat(path);
       const stamp = `${info.mtimeMs} ${info.size}`;
-      if (this.index?.stamp !== stamp) {
-        const json: unknown = JSON.parse(await readFile(path, 'utf8'));
-        this.index = isObject(json) ? { stamp, json } : undefined;
-      }
-      return this.index?.json;
+      const kept = this.indexes.get(path);
+      if (kept?.stamp === stamp) return kept.json;
+      const json: unknown = JSON.parse(await readFile(path, 'utf8'));
+      if (!isObject(json)) return undefined;
+      this.indexes.set(path, { stamp, json });
+      return json;
     } catch {
       return undefined;
     }
@@ -90,7 +77,7 @@ export class Packs {
   /** The bytes of a pack and of the tools it needs that are not here yet. Null when the list does not say. */
   private async downloadOf(id: string, version: string): Promise<number | null> {
     const pattern = HOSTS[this.host];
-    const index = await this.packIndex();
+    const index = await this.packIndex(id);
     if (!pattern || !index) return null;
     const [packager, architecture] = id.split(':');
     const packages = list(index.packages);
@@ -121,14 +108,23 @@ export class Packs {
       const releases = isObject(platform.releases) ? platform.releases : {};
       const release = (version: string): Json => (isObject(releases[version]) ? (releases[version] as Json) : {});
       // The list names the boards of a pack that is not installed, but not their IDs. Those we only know for our own packs.
-      const boards = installed
-        ? list(release(installed).boards).flatMap((b) => (text(b.fqbn) && text(b.name) ? [{ id: text(b.fqbn) as BoardId, name: text(b.name) }] : []))
-        : (KNOWN.find((k) => k.id === id)?.boards ?? []);
-      packs.push({ id, name: text(release(newest).name) || id, installed, newest, download: await this.downloadOf(id, newest), boards });
+      // Our own come first: they have the names people use, and the options without which some boards cannot be built for.
+      const ours = knownPack(id)?.boards ?? [];
+      const others = installed ? list(release(installed).boards).flatMap((b) => (text(b.fqbn) && text(b.name) ? [{ id: text(b.fqbn) as BoardId, name: text(b.name) }] : [])) : [];
+      const boards = [...ours, ...others.filter((b) => !ours.some((o) => o.id === b.id))];
+      packs.push({ id, name: knownPack(id)?.name ?? (text(release(newest).name) || id), installed, newest, download: await this.downloadOf(id, newest), boards, ...this.wordsOn(id) });
     }
-    for (const { sizes, ...known } of KNOWN) if (!packs.some((p) => p.id === known.id)) packs.push({ ...known, download: sizes[this.host] ?? null });
-    const rank = (p: Pack): number => (KNOWN.some((k) => k.id === p.id) ? 0 : 1);
+    for (const { id, name, newest, boards, sizes } of KNOWN) {
+      if (!packs.some((p) => p.id === id)) packs.push({ id, name, newest, boards, installed: null, download: sizes[this.host] ?? null, ...this.wordsOn(id) });
+    }
+    const rank = (p: Pack): number => (KNOWN.findIndex((k) => k.id === p.id) + KNOWN.length + 1) % (KNOWN.length + 1);
     return packs.sort((p, q) => rank(p) - rank(q) || (p.name < q.name ? -1 : p.name > q.name ? 1 : 0));
+  }
+
+  /** Whose pack it is, and what to know before downloading it. */
+  private wordsOn(id: string): Pick<Pack, 'maker' | 'note'> {
+    const { maker, note } = knownPack(id) ?? {};
+    return { ...(maker === undefined ? {} : { maker }), ...(note && (note.on === undefined || this.host.startsWith(`${note.on}-`)) ? { note: note.text } : {}) };
   }
 
   /** Runs one command whose output is lines for the user, and says how it went. */
@@ -175,10 +171,24 @@ export class Packs {
   }
 
   async installPack(id: string): Promise<Outcome> {
-    if (!isPackId(id) || !(await this.packs()).some((p) => p.id === id)) return { ok: false, text: 'Anu does not know a pack with that name.' };
-    const listed = (await this.packIndex()) !== undefined;
+    const find = async (): Promise<Pack | undefined> => (await this.packs()).find((p) => p.id === id);
+    const agreed = isPackId(id) ? await find() : undefined;
+    if (!agreed) return { ok: false, text: 'Anu does not know a pack with that name.' };
+    const list = knownPack(id)?.list;
+    // From the maker's own list: fetched now, and from then on arduino-cli is told of it in every command (see `envFor`).
+    const refresh = ['core', 'update-index', '--no-color', ...(list === undefined ? [] : ['--additional-urls', list])];
+    const listed = (await this.packIndex()) !== undefined && (await this.packIndex(id)) !== undefined;
+    if (!listed) {
+      const fetched = await this.act('fetch', [refresh], true);
+      if (!fetched.ok) return fetched;
+      // Until now only the size this version of Anu was made with could be shown. The list knows the real one.
+      const real = (await find())?.download ?? null;
+      if (agreed.download !== null && real !== null && real > agreed.download * MAY_GROW) {
+        return { ok: false, text: `Nothing was installed yet: this pack is bigger now, ${megabytes(real)} to download and not ${megabytes(agreed.download)}. If that is all right, press Install again.` };
+      }
+    }
     // Scripts that a pack wants to run after installing are never run.
-    return this.act('fetch', [...(listed ? [] : [['core', 'update-index', '--no-color']]), ['core', 'install', '--no-color', '--skip-post-install', '--', id]], true);
+    return this.act('fetch', [['core', 'install', '--no-color', '--skip-post-install', '--', id]], true);
   }
 
   async removePack(id: string): Promise<Outcome> {

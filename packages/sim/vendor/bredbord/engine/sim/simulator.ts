@@ -26,10 +26,14 @@ import {
 import { Network, type NetCurve } from './electrical';
 import type { Junction } from './stepped/stepped';
 import { waveAt, type Wave } from './wave';
-import { BOARDS, pinOf } from '../boards';
-import { NANO_LED_HEADER, NANO_MODEL } from './nano';
+import { boardOf, BOARDS, pinOf } from '../boards';
+import { ESP32_MODEL } from './esp32/chip';
+import { LCD_BACKLIGHT, LCD_MODEL, LCD_V0, lcdReading, type LcdReading } from './lcd';
+import { MEGA_MODEL } from './mega';
+import { NANO_MODEL } from './nano';
 import { MODULE_MODELS, type ModuleState } from './modules';
 import { noise } from './modules/noise';
+import { PICO_MODEL } from './pico/chip';
 
 export { decodeBytes, encodeBytes };
 
@@ -48,7 +52,7 @@ const middleOf = (chip: ChipRun): number => (chip.model.schmitt ? NaN : chip.fam
 /** Volts above the chip's ground at which an input reading `chip.levels[pin]` flips; `middle` as `middleOf` has it. */
 function switchPoint(chip: ChipRun, pin: number, middle: number): number {
   const { schmitt } = chip.model;
-  if (schmitt) return chip.levels[pin] ? schmitt.fall : schmitt.rise;
+  if (schmitt) return (chip.levels[pin] ? schmitt.fall : schmitt.rise) * (schmitt.share ? chip.vcc : 1);
   return middle + (chip.levels[pin] ? -HYSTERESIS : HYSTERESIS);
 }
 /** How far a net has to move, volts, to count as having gone high or low (see `noteLevel`). */
@@ -145,7 +149,10 @@ function addPassive(
       return true;
     case 'diode':
       diode(0, 1, def.vf, 1 / def.ohms, def.curve && { ...def.curve, volts: 0 });
-      if (def.zener) diode(1, 0, def.zener - ZENER_AMPS * ZENER_OHMS, 1 / ZENER_OHMS);
+      if (def.zener) {
+        const { zenerAmps = ZENER_AMPS, zenerOhms = ZENER_OHMS } = def;
+        diode(1, 0, def.zener - zenerAmps * zenerOhms, 1 / zenerOhms);
+      }
       return true;
     case 'pot': {
       const ohms = part.value ?? 1e6;
@@ -241,6 +248,8 @@ const MAX_OUT_AMPS: Record<Family, number> = {
   // They hold their current themselves.
   ANALOG: Infinity,
 };
+/** A board that has power again within this long, seconds, had a dip and wasn’t switched off. */
+const RESTART = 0.05;
 /** What a chip draws from its supply just being powered, amps. */
 const IDLE_AMPS: Record<Family, number> = {
   LS: 0.008,
@@ -300,7 +309,7 @@ export interface TransistorReading {
 
 /** A microcontroller board: its serial output and its little lights. */
 export interface McuReading {
-  serial: string;
+  serial?: string;
   /** How far its sketch is through its job, 0–1, if it has one. */
   progress?: number;
   /** The L LED (pin 13) and the TX LED; a Pico's LED (GP25). */
@@ -326,8 +335,12 @@ export interface SimResult {
   transistors: Map<Id, TransistorReading>;
   /** Arduino Nanos, running or as they were left when the simulation stopped. */
   mcus: Map<Id, McuReading>;
+  /** Boards whose supply fell so low that they started again, since the last result. */
+  restarted: Set<Id>;
   /** Modules that are powered: what each one's model keeps (sim/modules/). */
   modules: Map<Id, object>;
+  /** Character LCDs whose controller is powered: what's on the screen. Their backlights are in `segments`. */
+  lcds: Map<Id, LcdReading>;
   problems: Problem[];
   settled: boolean;
   /** Something's wrong that only counts once it has lasted: worth reading again soon, even if nothing changes. */
@@ -592,8 +605,17 @@ interface Light {
 }
 
 /** How a part that's a chip behaves: a DIP's, or a Nano's, which is a board with a chip on it. */
-const modelOf = (part: PartDoc): ChipModel | undefined =>
-  PARTS[part.def]?.kind === 'nano' ? NANO_MODEL : (CHIP_MODELS[part.def] ?? MODULE_MODELS[part.def]);
+/** Boards and modules with a chip on them, by kind. */
+const BOARD_MODELS: Partial<Record<PartDef['kind'], ChipModel>> = {
+  nano: NANO_MODEL,
+  mega: MEGA_MODEL,
+  pico: PICO_MODEL,
+  esp32: ESP32_MODEL,
+};
+const modelOf = (part: PartDoc): ChipModel | undefined => {
+  const kind = PARTS[part.def]?.kind;
+  return (kind && BOARD_MODELS[kind]) || CHIP_MODELS[part.def] || MODULE_MODELS[part.def];
+};
 
 /** Where a part keeps what its memory holds with the power off. */
 export const memoryField = (part: PartDoc): 'data' | 'eeprom' => (modelOf(part)?.eeprom ? 'eeprom' : 'data');
@@ -609,6 +631,8 @@ export class Simulator {
   private clocked: ChipRun[] = [];
   /** What each Nano last showed, kept after the power goes off like a serial monitor keeps its text. */
   private mcuLast = new Map<Id, McuReading>();
+  /** Boards that lost their supply while a program ran, and when. */
+  private readonly dropped = new Map<Id, number>();
   /** Who follows which Nano's program. */
   private readonly watches = new Map<Id, ProgramWatch>();
   /** Per net: chips with an input, VCC or GND there. */
@@ -809,11 +833,23 @@ export class Simulator {
           if (model) this.addChip(part, model, nets);
           break;
         }
-        case 'nano': {
+        case 'nano':
+        case 'mega':
+        case 'pico':
+        case 'esp32': {
           const board = BOARDS[def.kind];
           feed(board.v5, `the ${board.name}’s ${pinOf(board, board.v5)} pin`, USB_AMPS);
           feed(board.v3, `the ${board.name}’s ${pinOf(board, board.v3)} pin`, board.amps3);
-          this.addChip(part, NANO_MODEL, nets);
+          this.addChip(part, BOARD_MODELS[def.kind]!, nets);
+          break;
+        }
+        case 'lcd': {
+          const chip = this.addChip(part, LCD_MODEL, nets);
+          // The backlight: an LED behind the module's own resistor, lit or not whatever the controller does.
+          const { anode, cathode, vf, ohms } = LCD_BACKLIGHT;
+          const diode = net.addDiode(nets[anode - 1], nets[cathode - 1], vf, 1 / ohms);
+          chip.diodes.push({ k: diode, anode, cathode });
+          this.lights.push({ id: part.id, diode, segment: 0 });
           break;
         }
         case 'module': {
@@ -1024,6 +1060,7 @@ export class Simulator {
     for (const chip of this.chips) {
       if (chip.part.id !== id || !chip.state) continue;
       chip.state.run = undefined;
+      chip.state.board = undefined;
       chip.state.avr = undefined;
       chip.state.said = undefined;
     }
@@ -1038,12 +1075,13 @@ export class Simulator {
   /** Text typed into a running Nano's serial monitor. */
   type(id: Id, text: string | Uint8Array): void {
     const state = this.chips.find((c) => c.part.id === id)?.state;
-    if (typeof text === 'string') state?.avr?.type(text);
+    if (typeof text === 'string') (state?.avr ?? state?.board)?.type(text);
   }
 
   /** What a Nano's program has printed since this was last called. */
   takeSerial(id: Id): string {
-    return this.chips.find((c) => c.part.id === id)?.state?.avr?.takeSerial() ?? '';
+    const state = this.chips.find((c) => c.part.id === id)?.state;
+    return (state?.avr ?? state?.board)?.takeSerial() ?? '';
   }
 
   /** Forgets the averages of the last frame: until the circuit runs on, lights show how bright they are at this moment. */
@@ -1084,7 +1122,14 @@ export class Simulator {
     const chips = new Map<Id, ChipReading>();
     const transistors = new Map<Id, TransistorReading>();
     const mcus = new Map<Id, McuReading>();
+    const restarted = new Set<Id>();
+    for (const [id, at] of this.dropped) {
+      if (this.chips.some((c) => c.part.id === id && c.powered)) restarted.add(id);
+      else if (this.time - at < RESTART) continue;
+      this.dropped.delete(id);
+    }
     const modules = new Map<Id, object>();
+    const lcds = new Map<Id, LcdReading>();
     if (net) {
       this.lights.forEach((light, i) => {
         const current = this.average ? this.average[i] : net.diodeCurrent(light.diode);
@@ -1132,17 +1177,43 @@ export class Simulator {
           });
         }
       }
+      // Some boards' pins aren't 5 V tolerant. Only a real voltage counts: a pin joined to nothing has none.
+      for (const chip of this.chips) {
+        const board = boardOf(PARTS[chip.part.def]);
+        if (!chip.powered || !board?.most) continue;
+        let worst = { pin: 0, volts: board.most };
+        for (const [i, name] of board.pins.entries()) {
+          if (!board.io.test(name) && !board.reset?.test(name)) continue;
+          const pin = i + 1;
+          const volts = net.volts[chip.nets[pin]] - chip.gnd;
+          if (volts > worst.volts) worst = { pin, volts };
+        }
+        if (worst.pin)
+          problems.push({
+            partId: chip.part.id,
+            message: `Too much voltage: ${worst.volts.toFixed(1)} V on ${pinOf(board, worst.pin)}, limit 3.3 V.`,
+            keep: worst.volts,
+          });
+      }
       for (const chip of this.clocked) {
+        const { board } = chip.state ?? {};
         const run = chip.state?.run ?? chip.state?.avr;
-        if (!chip.powered || !run) continue;
-        const reading: McuReading = {
-          serial: run.serial,
-          progress: run.progress,
-          led: chip.volts(NANO_LED_HEADER) > 2.5,
-          tx: run.txUntil > this.time,
-          unheld: run.open.pins,
-          pulled: chip.model.outputs.filter((pin) => chip.pullups[pin] && chip.drives[pin] < 0),
-        };
+        if (!chip.powered || !(run || board)) continue;
+        const reading: McuReading = board
+          ? {
+              led: board.led,
+              tx: false,
+              fault: board.fault,
+              unheld: board.unheld,
+            }
+          : {
+              serial: run!.serial,
+              progress: run!.progress,
+              led: chip.volts(chip.model.light!) > 2.5,
+              tx: run!.txUntil > this.time,
+              unheld: run!.open.pins,
+              pulled: chip.model.outputs.filter((pin) => chip.pullups[pin] && chip.drives[pin] < 0),
+            };
         mcus.set(chip.part.id, reading);
         this.mcuLast.set(chip.part.id, { ...reading, led: false, tx: false });
       }
@@ -1154,6 +1225,15 @@ export class Simulator {
         const { heat, ...trouble } = module.trouble?.() ?? { message: '' };
         if (trouble.message && (this.staysHot(chip.part.id, !!heat) || !heat))
           problems.push({ partId: chip.part.id, ...trouble });
+      }
+      for (const chip of this.chips) {
+        const lcd = chip.model === LCD_MODEL && chip.powered ? chip.state?.lcd : undefined;
+        if (!lcd) continue;
+        const v0 = chip.volts(LCD_V0);
+        const reading = lcdReading(lcd, chip.vcc - v0, this.time);
+        lcds.set(chip.part.id, reading);
+        if (reading.contrast < 0.05)
+          problems.push({ partId: chip.part.id, message: `Contrast too low: V0 is at ${v0.toFixed(1)} V.` });
       }
       // Outputs on a rail or fighting each other have a message of their own already.
       const clashes = this.diagnose(chips, problems);
@@ -1179,7 +1259,9 @@ export class Simulator {
       chips,
       transistors,
       mcus: net ? mcus : new Map(this.mcuLast),
+      restarted,
       modules,
+      lcds,
       problems,
       settled: !this.oscillating && !this.tooFast,
       waits: this.waits,
@@ -1345,7 +1427,7 @@ export class Simulator {
 
   // ---- internals ----
 
-  private addChip(part: PartDoc, model: ChipModel, nets: readonly number[]): void {
+  private addChip(part: PartDoc, model: ChipModel, nets: readonly number[]): ChipRun {
     const net = this.net!;
     const { pressed } = this;
     const chip = new ChipRun(
@@ -1409,6 +1491,7 @@ export class Simulator {
       chip.vcc = vcc;
       chip.feed(true);
     }
+    return chip;
   }
 
   /**
@@ -1777,6 +1860,7 @@ export class Simulator {
     const vcc = model.passive ? 0 : net.volts[chip.nets[model.vcc]] - gnd;
     if (!model.passive && !(vcc > supplyOf(model).off)) {
       if (chip.powered || chip.state) {
+        if (chip.state?.avr || chip.state?.run || chip.state?.board) this.dropped.set(chip.part.id, this.time);
         chip.powered = false;
         chip.state = null;
         chip.drives.fill(-1);
@@ -1813,7 +1897,7 @@ export class Simulator {
           (value) => value & mask,
         );
       }
-      chip.state = { q: 0, latch: 0, addr: 0, ...initial };
+      chip.state = { q: 0, latch: 0, addr: 0, ...initial, dipped: this.dropped.get(chip.part.id) };
       if (model.nonvolatile || model.eeprom) chip.state.mem = this.eeprom(chip.part).bytes;
       // Waking up isn't an edge.
       chip.prev.set(chip.levels);
@@ -1948,7 +2032,7 @@ export class Simulator {
       const def = PARTS[chip.part.def];
       const reading = readings.get(chip.part.id);
       if (!reading) continue;
-      if (def?.kind !== 'dip' && def?.kind !== 'nano' && def?.kind !== 'module') continue;
+      if (def?.kind !== 'dip' && def?.kind !== 'nano' && def?.kind !== 'mega' && def?.kind !== 'lcd' && def?.kind !== 'module') continue;
       if (!chip.powered) {
         const { vcc: plus, gnd: minus } = chip.model;
         const [plusName, minusName] = [plus, minus].map((pin) => def.pinNames[pin - 1]);
@@ -1964,7 +2048,7 @@ export class Simulator {
         problems.push({ partId: chip.part.id, message: msg, ...(backwards ? { keep: -across } : {}) });
         continue;
       }
-      if (def.kind === 'module') continue;
+      if (def.kind === 'lcd' || def.kind === 'module') continue;
       if (def.kind === 'dip' && !chip.fam.input && chip.model.family !== 'NE555' && !chip.model.passive) {
         // One that another chip can drive is wired: a bus nobody is on just now, as between two clocks.
         const floating = chip.model.inputs.filter(

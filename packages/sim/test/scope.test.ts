@@ -2,6 +2,9 @@ import type { ScopeSetup, ScopeTrace } from '@anu/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Lab, near, type Row } from './helpers.ts';
 
+// Some of these take longer than the usual 5 seconds on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
+
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 

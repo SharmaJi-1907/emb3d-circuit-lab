@@ -1,21 +1,39 @@
-// Everything about what is picked: its name and values, what it is doing now, and where our facts about it come from.
-import type { Part, PartDef, PropDef, PropValue, Trust } from '@anu/contract';
+// The card for what is picked: its values and what it measures now, its pins, and its data sheet with where our facts come from.
+import type { Fact, Part, PartDef, PinDef, PropDef, PropValue, Trust } from '@anu/contract';
 import { propOf } from '@anu/contract';
 import type { Commands } from '../app/commands.ts';
 import type { Editor } from '../app/editor.ts';
 import type { Live } from '../app/live.ts';
 import { attr, h, setText } from '../core/dom.ts';
 import { soon } from '../core/frame.ts';
+import { icon } from '../core/icons.ts';
 import { joinedTo, listWords, pinsByNet, shortPin } from '../logic/describe.ts';
 import { meterReading, reading } from '../logic/values.ts';
 import { numberField } from './number-field.ts';
-import { symbolPicture } from './symbol.ts';
 
 const TRUST: Readonly<Record<Trust, readonly [short: string, long: string]>> = {
   'model-only': ['Not checked yet', 'It follows a calculation. Nobody has compared it with a real part, so use the numbers as a guide.'],
   checked: ['Checked', 'It was checked against a formula or a trusted simulator.'],
   'compared-with-real-part': ['Compared with a real part', 'Its behaviour was measured on a real part and matches.'],
 };
+
+const ROLES: Readonly<Record<NonNullable<PinDef['role']>, string>> = { power: 'Power', ground: 'Ground', input: 'Input', output: 'Output', both: 'In or out', passive: 'Passive', none: 'Not used' };
+
+/** The headings of a data sheet, in this order. */
+const FACT_GROUPS: readonly (readonly [Fact['group'], string])[] = [
+  [undefined, 'What it is'],
+  ['electrical', 'Electrical'],
+  ['limits', 'Limits: never go past these'],
+  ['timing', 'Timing'],
+  ['package', 'Package'],
+];
+
+const TABS = [
+  ['values', 'Values'],
+  ['pins', 'Pins'],
+  ['sheet', 'Datasheet'],
+] as const;
+type Tab = (typeof TABS)[number][0];
 
 /** Live numbers change this often. Faster cannot be read. */
 const EVERY = 120;
@@ -32,13 +50,19 @@ export class Inspector {
   private refreshLive: () => void = () => {};
   private lastLive = 0;
   private late: ReturnType<typeof setTimeout> | undefined;
+  /** The tab that was open last, also for the next part. */
+  private tab: Tab = 'values';
+  /** Folded to its title, to see what lies under it. */
+  private folded = false;
+  private readonly showInLibrary: (type: string) => void;
 
-  constructor(editor: Editor, live: Live, commands: Commands) {
+  constructor(editor: Editor, live: Live, commands: Commands, showInLibrary: (type: string) => void) {
     this.editor = editor;
     this.live = live;
     this.commands = commands;
+    this.showInLibrary = showInLibrary;
     this.body = h('div', { class: 'scroll' });
-    this.el = h('aside', { class: 'inspector', 'aria-label': 'Details' }, this.body);
+    this.el = h('aside', { class: 'inspector', 'aria-label': 'Details', hidden: true }, this.body);
     const update = (): void => soon(this.update);
     editor.changed.on(update);
     editor.pickedChanged.on(update);
@@ -55,8 +79,10 @@ export class Inspector {
     if (key !== this.builtFor) {
       this.builtFor = key;
       this.refreshValues = this.refreshLive = () => {};
-      this.body.replaceChildren(...(part ? this.forPart(part) : wire ? this.forWire(wire) : picked.size ? this.forMany() : this.forNothing()));
+      this.body.replaceChildren(...(part ? this.forPart(part) : wire ? this.forWire(wire) : picked.size ? this.forMany() : []));
       this.body.scrollTop = 0;
+      // Nothing picked: no card, and the whole drawing is free.
+      attr(this.el, 'hidden', picked.size === 0);
     }
     this.refreshValues();
     this.refreshLive();
@@ -78,7 +104,7 @@ export class Inspector {
     const { id } = start;
     const def = editor.defOf(start.type);
     const now = (): Part => editor.circuit.parts.get(id) ?? start;
-    if (!def) return [h('h2', {}, start.label), h('p', {}, 'This version of Anu does not know this part. It is kept in the project, but it does nothing.'), this.buttons()];
+    if (!def) return [this.head(h('h2', {}, start.label), 'This version of Anu does not know this part. It is kept in the project, but it does nothing.'), this.buttons()];
 
     const name = h('input', { class: 'field', id: 'part-name', value: start.label, maxlength: 40, autocomplete: 'off', spellcheck: 'false' });
     const rename = (): void => {
@@ -97,9 +123,11 @@ export class Inspector {
     const measured = this.readings(def, id);
     const pins = this.pinTable(def, id);
 
+    const label = h('span', { class: 'card-label' });
     this.refreshValues = () => {
       const part = now();
       if (document.activeElement !== name) name.value = part.label;
+      setText(label, part.label);
       def.props.forEach((prop, i) => fields[i]!.set(propOf(def, part.props, prop.key)!));
       pins.joined();
     };
@@ -107,19 +135,80 @@ export class Inspector {
       measured.show();
       pins.show();
     };
+    const panes: Readonly<Record<Tab, HTMLElement>> = {
+      values: h('div', { class: 'card-pane' }, h('div', { class: 'stack' }, h('label', { for: 'part-name' }, 'Name'), name), ...fields.map((f) => f.el), measured.el, this.buttons()),
+      pins: h('div', { class: 'card-pane' }, pins.el),
+      sheet: h('div', { class: 'card-pane' }, ...this.sheet(def)),
+    };
+    return [this.head(h('h2', {}, label, ` · ${def.name}`), def.about), this.tabs(panes)];
+  }
+
+  /** The name of what is picked, one line about it, and a way to put the card away. */
+  private head(title: HTMLElement, about: string): HTMLElement {
+    const fold = h('button', { type: 'button', class: 'button small bare', onclick: () => show(!this.folded) });
+    const show = (folded: boolean): void => {
+      this.folded = folded;
+      attr(this.el, 'data-folded', folded);
+      attr(fold, 'aria-expanded', String(!folded));
+      attr(fold, 'aria-label', folded ? 'Open the card' : 'Fold the card to its title');
+      attr(fold, 'title', folded ? 'Open the card' : 'Fold the card to its title');
+      fold.replaceChildren(icon(folded ? 'up' : 'down'));
+    };
+    show(this.folded);
+    const close = h('button', { type: 'button', class: 'button small bare', 'aria-label': 'Close the card', title: 'Close the card (Esc)', onclick: () => this.editor.pick([]) }, icon('close'));
+    return h('header', { class: 'card-head' }, h('div', {}, title, h('p', { class: 'soft' }, about)), fold, close);
+  }
+
+  private tabs(panes: Readonly<Record<Tab, HTMLElement>>): HTMLElement {
+    const buttons = TABS.map(([id, text]) => h('button', { type: 'button', class: 'segment', role: 'tab', id: `card-tab-${id}`, 'data-card': id, 'aria-controls': `card-${id}`, onclick: () => show(id) }, text));
+    const show = (now: Tab): void => {
+      this.tab = now;
+      TABS.forEach(([id], i) => {
+        const button = buttons[i]!;
+        attr(button, 'aria-selected', String(id === now));
+        button.tabIndex = id === now ? 0 : -1;
+        attr(panes[id], 'hidden', id !== now);
+      });
+    };
+    for (const [id] of TABS) {
+      attr(panes[id], 'role', 'tabpanel');
+      attr(panes[id], 'id', `card-${id}`);
+      attr(panes[id], 'aria-labelledby', `card-tab-${id}`);
+    }
+    const list = h('div', { class: 'segments card-tabs', role: 'tablist', 'aria-label': 'About this part' }, ...buttons);
+    list.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = (TABS.findIndex(([id]) => id === this.tab) + step + TABS.length) % TABS.length;
+      show(TABS[next]![0]);
+      buttons[next]!.focus();
+    });
+    show(this.tab);
+    return h('div', { class: 'card-body' }, list, ...TABS.map(([id]) => panes[id]));
+  }
+
+  /** The data sheet in our own words: the facts under their headings, how far we checked the part, and where it all comes from. */
+  private sheet(def: PartDef): HTMLElement[] {
+    const facts = def.facts ?? [];
+    const groups = FACT_GROUPS.flatMap(([group, title]) => {
+      const rows = facts.filter((f) => f.group === group);
+      if (!rows.length) return [];
+      return [
+        h('h3', {}, title),
+        h('dl', { class: `facts${group === 'limits' ? ' limits' : ''}` }, ...rows.map((f) => h('div', {}, h('dt', {}, f.name), h('dd', {}, f.value, def.sources[f.source] && h('sup', { title: def.sources[f.source]?.title }, String(f.source + 1)))))),
+      ];
+    });
     const [trust, why] = TRUST[def.trust];
     return [
-      h('div', { class: 'part-head' }, symbolPicture(def), h('div', {}, h('h2', {}, def.name), h('p', { class: 'soft' }, def.about))),
-      h('div', { class: 'stack' }, h('label', { for: 'part-name' }, 'Name'), name),
-      ...fields.map((f) => f.el),
-      measured.el,
-      this.buttons(),
-      h('h3', {}, def.pins.length === 1 ? 'Pin' : 'Pins'),
-      pins.el,
+      ...(groups.length ? groups : [h('p', { class: 'soft' }, 'We have not written down this part’s data sheet yet.')]),
       h('h3', {}, 'How sure are we?'),
       h('p', {}, h('strong', { class: `trust ${def.trust}` }, trust), ` ${why}`),
       h('h3', {}, 'Where this comes from'),
-      h('ul', { class: 'plain sources' }, ...def.sources.map((s) => h('li', {}, h('span', { class: 'soft' }, `${s.for[0]?.toUpperCase()}${s.for.slice(1)}: `), s.title, s.url && h('span', { class: 'url' }, s.url)))),
+      h('ol', { class: 'sources' }, ...def.sources.map((s) => h('li', {}, h('span', { class: 'soft' }, `${s.for[0]?.toUpperCase()}${s.for.slice(1)}: `), s.title, s.url && h('span', { class: 'url' }, s.url)))),
+      ...(def.page ? [h('h3', {}, 'The maker’s own page'), h('p', { class: 'url' }, def.page)] : []),
+      h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'button small', 'data-card': 'library', onclick: () => this.showInLibrary(def.type) }, icon('library'), h('span', {}, 'Show in Library'))),
     ];
   }
 
@@ -179,9 +268,11 @@ export class Inspector {
     const { editor, live } = this;
     const rows = def.pins.map((pin) => {
       const [to, volts, amps] = [h('td', {}), h('td', { class: 'figure' }), h('td', { class: 'figure' })];
-      return { pin, to, volts, amps, el: h('tr', {}, h('th', { scope: 'row' }, pin.name), to, volts, amps) };
+      // "Passive" says nothing a beginner needs: a resistor's ends are just its ends.
+      const what = [pin.role && pin.role !== 'passive' && h('span', { class: `role ${pin.role}` }, ROLES[pin.role]), pin.about && h('span', { class: 'soft pin-about' }, pin.about)];
+      return { pin, to, volts, amps, el: h('tr', {}, h('th', { scope: 'row' }, h('span', { class: 'pin-name' }, pin.name), ...what), to, volts, amps) };
     });
-    const table = h('table', { class: 'pins' }, h('thead', {}, h('tr', {}, ...['Pin', 'Joined to', 'Volts', 'Current in'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...rows.map((r) => r.el)));
+    const table = h('table', { class: 'pins' }, h('thead', {}, h('tr', {}, ...['Pin', 'Joined to', 'Volts', 'Current'].map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...rows.map((r) => r.el)));
     return {
       el: table,
       joined: () => {
@@ -230,8 +321,7 @@ export class Inspector {
       setText(amps, Number.isNaN(now) ? 'Not known here' : reading(now, 'A'));
     };
     return [
-      h('h2', {}, isWire ? 'Wire' : 'Connection'),
-      h('p', { class: 'soft' }, isWire ? 'Drag a straight piece to push it sideways.' : 'Wires meet or end here.'),
+      this.head(h('h2', {}, isWire ? 'Wire' : 'Connection'), isWire ? 'Drag a straight piece to push it sideways.' : 'Wires meet or end here.'),
       h('section', { class: 'measured' }, h('h3', {}, 'Measured now'), list, off),
       h('h3', {}, 'Joins these pins'),
       joined,
@@ -247,18 +337,7 @@ export class Inspector {
       const say = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
       setText(count, `${say(ids.filter((id) => circuit.parts.has(id)).length, 'part')} and ${say(ids.filter((id) => circuit.wires.has(id)).length, 'wire')}.`);
     };
-    return [h('h2', {}, 'Several things picked'), count, this.buttons()];
-  }
-
-  private forNothing(): Node[] {
-    const tips = [
-      ['Pick', 'Click a part to see and change its values.'],
-      ['Wire', 'Drag from one pin to another. Click empty paper for a corner.'],
-      ['Move the page', 'Hold Space and drag, or scroll with two fingers.'],
-      ['Zoom', 'Turn the mouse wheel.'],
-      ['Find anything', 'Press Ctrl+K.'],
-    ];
-    return [h('h2', {}, 'Nothing picked'), h('dl', { class: 'tips' }, ...tips.map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text)))), h('div', { class: 'buttons' }, this.commands.button('shortcuts', { label: 'All shortcuts', class: 'button small' }))];
+    return [this.head(h('h2', {}, 'Several things picked'), 'Move, turn or delete them together.'), count, this.buttons()];
   }
 
   private buttons(wire = false): HTMLElement {

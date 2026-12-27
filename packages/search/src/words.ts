@@ -28,7 +28,7 @@ const CONCEPTS: Readonly<Record<string, string>> = {
   power: 'power wattage watt watts dissipated dissipation dissipates',
   ohmslaw: 'ohmslaw',
   load: 'load lamp bulb heater device',
-  resistor: 'resistor resistors',
+  resistor: 'resistor resistors resister resisters',
   capacitor: 'capacitor capacitors cap caps condenser capacitance',
   inductor: 'inductor inductors coil coils inductance',
   led: 'led leds',

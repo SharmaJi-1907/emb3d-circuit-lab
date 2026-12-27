@@ -1,5 +1,7 @@
 // The circuit as the engine takes it.
 
+import type { BoardImage } from './sim/board/core';
+
 export type Id = string;
 
 
@@ -25,6 +27,8 @@ export interface PartDoc {
   initialMemory?: string;
   /** Compiled ATmega328P program memory, base64. */
   firmware?: string;
+  /** What a board with another chip runs, ready to start. It is compared by identity: another object is another program. */
+  image?: BoardImage;
   /** What a microcontroller's own EEPROM holds, base64. */
   eeprom?: string;
   /** Original firmware filename, for the Nano inspector. */

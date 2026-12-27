@@ -14,7 +14,7 @@ const TURN = Math.PI / 2;
 export function drawGrid(g: Pen, seen: Box, scale: number, c: Colours): void {
   // Far away, single squares would be noise.
   const every = scale < 7 ? 10 : scale < 12 ? 5 : 1;
-  const dot = 1.4 / scale;
+  const dot = 1.2 / scale;
   g.fillStyle = c.grid;
   const start = (v: number): number => Math.floor(v / every) * every;
   g.beginPath();
@@ -58,12 +58,12 @@ export function drawSymbol(g: Pen, part: PartView['part'] | Parameters<typeof pl
   for (const shape of symbol) {
     if (!('text' in shape)) continue;
     const at = place(part, { x: shape.at[0], y: shape.at[1] });
-    g.font = `600 ${shape.size ?? 0.7}px ${FONT}`;
+    g.font = `500 ${shape.size ?? 0.7}px ${FONT}`;
     g.fillText(shape.text, at.x, at.y);
   }
 }
 
-const LETTERS = 0.72;
+const LETTERS = 0.66;
 
 /** Where the name and the value go: above and below a wide symbol, to the right of a tall one. */
 function spots({ box, part, def }: PartView, both: boolean): { align: CanvasTextAlign; name: Point; value: Point } {
@@ -133,7 +133,8 @@ export function drawPage(g: Pen, scene: Scene, seen: Box, look: PageLook): void 
   drawGrid(g, seen, scale, c);
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  const line = Math.max(0.1, 1.4 / scale);
+  // Thin and even, as on a printed schematic: about a pixel and a half at any zoom, and never a hairline when zoomed far in.
+  const line = Math.max(0.07, 1.5 / scale);
   g.lineWidth = line;
   g.strokeStyle = c.wire;
   g.beginPath();
@@ -163,27 +164,41 @@ function drawUnknown(g: Pen, { box }: PartView): void {
 
 /** A full dot is a connection. An open ring is a pin or a wire end with nothing on it. */
 function drawDots(g: Pen, scene: Scene, seen: Box, { scale, colours: c }: PageLook): void {
-  const line = Math.max(0.08, 1.2 / scale);
+  const line = Math.max(0.06, 1.2 / scale);
   const full: [number, number][] = [];
   const open: [number, number][] = [];
   for (const { at, joined } of scene.pins) if (inside(seen, at, 1) && !joined) open.push([at.x, at.y]);
   for (const { junction, wires } of scene.junctions) if (inside(seen, junction, 1)) (wires > 1 ? full : open).push([junction.x, junction.y]);
   g.fillStyle = c.wire;
   g.beginPath();
-  for (const [x, y] of full) g.moveTo(x, y), g.arc(x, y, 0.2, 0, Math.PI * 2);
+  for (const [x, y] of full) g.moveTo(x, y), g.arc(x, y, 0.17, 0, Math.PI * 2);
   g.fill();
   g.lineWidth = line;
   g.strokeStyle = c.open;
   g.fillStyle = c.paper;
   g.beginPath();
-  for (const [x, y] of open) g.moveTo(x + 0.2, y), g.arc(x, y, 0.2, 0, Math.PI * 2);
+  for (const [x, y] of open) g.moveTo(x + 0.17, y), g.arc(x, y, 0.17, 0, Math.PI * 2);
   g.fill();
   g.stroke();
 }
 
+/** A part with its name and value: what is written beside it has to be in sight as well. The width is a fair guess, no pen needed. */
+function written(view: PartView): Box {
+  const value = view.def ? shownValue(view.part, view.def) : 'unknown part';
+  const at = spots(view, value !== '' || METERS.has(view.part.type));
+  const long = Math.max(view.part.label.length, value.length) * LETTERS * 0.6;
+  const left = at.align === 'left' ? at.name.x : at.name.x - long / 2;
+  return {
+    left: Math.min(view.box.left, left),
+    right: Math.max(view.box.right, left + long),
+    top: Math.min(view.box.top, at.name.y - LETTERS / 2),
+    bottom: Math.max(view.box.bottom, at.value.y + LETTERS / 2),
+  };
+}
+
 export const sceneBox = (scene: Scene): Box | undefined =>
   joinBoxes([
-    ...scene.parts.map((p) => p.box),
+    ...scene.parts.map(written),
     ...scene.junctions.map(({ junction: j }) => ({ left: j.x, right: j.x, top: j.y, bottom: j.y })),
     ...scene.wires.flatMap((w) => w.path.map((p) => ({ left: p.x, right: p.x, top: p.y, bottom: p.y }))),
   ]);

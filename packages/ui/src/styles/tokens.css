@@ -1,44 +1,44 @@
-/* Anu's design tokens. The palette comes from the CircuitLab website, made calmer and with stronger text.
+/* Anu's design tokens: neutral greys with one blue accent, and green only for Run.
    Everything on the screen, the drawing included, takes its colours from here. Dark is the default. */
 :root {
-  --bg: #0a0a14;
-  --bg-panel: #11111f;
-  --bg-raised: #1a1a2e;
-  --bg-hover: #23233c;
-  --bg-active: #2b2b4a;
-  --border: #2c2c47;
-  --border-strong: #686890;
+  --bg: #0f1114;
+  --bg-panel: #16191d;
+  --bg-raised: #1d2126;
+  --bg-hover: #272c33;
+  --bg-active: #333a43;
+  --border: #2c3138;
+  --border-strong: #6c7583;
 
-  --text: #ececf4;
-  --text-soft: #a9a9c6;
-  --accent: #35c8ee;
-  --accent-soft: #123344;
-  --on-accent: #05050a;
+  --text: #eceef1;
+  --text-soft: #a6adb8;
+  --accent: #5aa5ff;
+  --accent-soft: #1a3354;
+  --on-accent: #04101f;
 
-  --danger: #ff7a70;
-  --danger-soft: #3a1a20;
-  --warn: #ffb245;
-  --warn-soft: #362812;
-  --good: #35d68c;
-  --on-good: #04150d;
-  --scrim: rgb(5 5 10 / 0.7);
-  --shadow: 0 6px 24px rgb(0 0 0 / 0.55);
+  --danger: #ff7b72;
+  --danger-soft: #3b1c1e;
+  --warn: #f2b24a;
+  --warn-soft: #352a14;
+  --good: #3ecf8e;
+  --on-good: #05170e;
+  --scrim: rgb(6 8 10 / 0.66);
+  --shadow: 0 8px 28px rgb(0 0 0 / 0.5);
 
   /* The page */
-  --paper: #0d0d18;
-  --grid: #30304a;
-  --grid-strong: #494968;
-  --symbol: #dcdcec;
-  --wire: #8f8fb4;
+  --paper: #14171b;
+  --grid: #2b3038;
+  --grid-strong: #3b424c;
+  --symbol: #e3e6ea;
+  --wire: #8d96a3;
   --pin-open: #ff9f5a;
   --join: #35d68c;
   --flow: #fff3b0;
 
   /* Voltage: one colour below zero, grey at zero, another above. The two also differ for people who cannot tell red from green. */
   --volts-low: #6d9bff;
-  --volts-zero: #77778f;
+  --volts-zero: #7b838f;
   --volts-high: #ff7a3d;
-  --volts-none: #a9a9c6;
+  --volts-none: #a6adb8;
 
   --light-red: #ff3b30;
   --light-yellow: #ffd21f;
@@ -62,58 +62,82 @@
   --code-function: #8ab4ff;
   --code-number: #ffb86b;
   --code-string: #a5e075;
-  --code-comment: #a3a3c2;
+  --code-comment: #a1a9b4;
   --code-macro: #ff9db0;
-  --code-line: #15152a;
-  --code-pick: #25355a;
+  --code-line: #1b1f24;
+  --code-pick: #233a5c;
 
-  --font: system-ui, 'Segoe UI', 'Noto Sans', sans-serif;
+  --font: Inter, 'Noto Sans', 'Segoe UI', system-ui, sans-serif;
   --mono: ui-monospace, 'DejaVu Sans Mono', 'Liberation Mono', 'Cascadia Mono', Consolas, monospace;
-  --size: 14px;
-  --size-big: 16px;
+  --size: 13px;
+  --size-big: 15px;
   --radius: 6px;
-  --radius-big: 10px;
+  --radius-big: 9px;
   --quick: 0.12s ease;
+  /* Added with the new design. Text that says less than --text-soft, still readable on every background above. */
+  --text-faint: #a0a8b3;
+  --border-soft: #23272d;
+  /* The 3D breadboard's backdrop: light in the middle, darker at the edges. */
+  --stage-1: #2a2f36;
+  --stage-2: #15181c;
+  --good-hover: #57dba0;
+  --shadow-small: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-card: 0 4px 16px rgb(0 0 0 / 0.42);
+  --ring: 0 0 0 2px var(--accent);
+
+  --size-small: 12px;
+  --size-tiny: 11px;
+  --size-title: 18px;
+  --radius-small: 4px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --top-height: 44px;
+  --rail-width: 60px;
+  --panel-width: 264px;
+  --status-height: 26px;
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --bg: #eef1f6;
-  --bg-panel: #ffffff;
-  --bg-raised: #f1f4f9;
-  --bg-hover: #e3e9f2;
-  --bg-active: #d3dfec;
-  --border: #cfd6e2;
-  --border-strong: #717d94;
+  --bg: #eceef1;
+  --bg-panel: #f8f9fa;
+  --bg-raised: #ffffff;
+  --bg-hover: #e6e9ed;
+  --bg-active: #dce0e6;
+  --border: #d3d8de;
+  --border-strong: #737c89;
 
-  --text: #15181f;
-  --text-soft: #4a5468;
-  --accent: #006a96;
-  --accent-soft: #d9edf6;
+  --text: #181b1f;
+  --text-soft: #4d5560;
+  --accent: #0f5fc2;
+  --accent-soft: #dbe8fa;
   --on-accent: #ffffff;
 
-  --danger: #b71c1c;
-  --danger-soft: #fdeaea;
-  --warn: #8a4b00;
-  --warn-soft: #fdf1de;
-  --good: #08704a;
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --warn: #855000;
+  --warn-soft: #fbf0db;
+  --good: #0a6e4b;
   --on-good: #ffffff;
-  --scrim: rgb(20 30 60 / 0.4);
-  --shadow: 0 6px 24px rgb(20 30 60 / 0.2);
+  --scrim: rgb(24 28 34 / 0.4);
+  --shadow: 0 8px 28px rgb(24 28 34 / 0.16);
 
-  --paper: #fbfcfe;
-  --grid: #cdd4e0;
-  --grid-strong: #a9b3c5;
-  --symbol: #1e2430;
-  --wire: #5a6680;
+  --paper: #ffffff;
+  --grid: #dde1e6;
+  --grid-strong: #c3c9d1;
+  --symbol: #1f242b;
+  --wire: #5b6471;
   --pin-open: #b34700;
   --join: #08855a;
   --flow: #1b1b1b;
 
   --volts-low: #1f4fd1;
-  --volts-zero: #8a93a5;
+  --volts-zero: #8a929d;
   --volts-high: #dd4a00;
-  --volts-none: #5a6680;
+  --volts-none: #5b6471;
 
   --light-red: #ff2a1f;
   --light-yellow: #f5b800;
@@ -126,9 +150,16 @@
   --code-function: #0b4fb3;
   --code-number: #8f4a00;
   --code-string: #2e6b0f;
-  --code-comment: #4f596b;
+  --code-comment: #555e6a;
   --code-macro: #a3123a;
-  --code-line: #eef2f8;
-  --code-pick: #c8ddf8;
+  --code-line: #f0f2f5;
+  --code-pick: #cfe0f7;
+  --text-faint: #535b66;
+  --border-soft: #e2e5e9;
+  --stage-1: #f4f5f7;
+  --stage-2: #cfd4da;
+  --good-hover: #096644;
+  --shadow-small: 0 1px 2px rgb(24 28 34 / 0.12);
+  --shadow-card: 0 4px 16px rgb(24 28 34 / 0.14);
   color-scheme: light;
 }

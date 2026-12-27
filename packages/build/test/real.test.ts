@@ -6,7 +6,11 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BuildResult, CodeEvent } from '@anu/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { debugInfoOf, findCli, foldersOf, Tools } from '../src/index.ts';
+import { debugInfoOf, findCli, foldersOf, KNOWN, Tools, uf2Problem } from '../src/index.ts';
+import { LANGUAGES, starterProgram, whyNot } from '@anu/document';
+import { defOf } from '@anu/parts';
+import { programOf } from '../../sim/src/program.ts';
+import { Quick } from '../../sim/test/helpers.ts';
 import { DEBUG_SAMPLE, DEBUG_SOURCE, debugSketch, sketchOf } from './helpers.ts';
 
 /** A folder like `~/.arduino15` that holds the Arduino AVR pack. `ANU_TEST_ARDUINO_DATA` names another one. */
@@ -16,17 +20,17 @@ const hasPack = existsSync(join(SOURCE, 'packages', 'arduino', 'hardware', 'avr'
 const why = real === undefined ? 'arduino-cli is not installed on this computer' : !hasPack ? `the Arduino AVR pack is not in ${SOURCE}` : '';
 if (why) console.warn(`\n  SKIPPED: the tests with the real arduino-cli, because ${why}.\n`);
 
-async function home(): Promise<string> {
+async function home(source = SOURCE): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), 'anu-real-'));
   await mkdir(join(folder, 'data'));
-  await symlink(join(SOURCE, 'packages'), join(folder, 'data', 'packages'));
+  await symlink(join(source, 'packages'), join(folder, 'data', 'packages'));
   for (const name of ['package_index.json', 'package_index.json.sig', 'library_index.json.sig']) {
-    if (existsSync(join(SOURCE, name))) await symlink(join(SOURCE, name), join(folder, 'data', name));
+    if (existsSync(join(source, name))) await symlink(join(source, name), join(folder, 'data', name));
   }
   // A copy, three days old: arduino-cli wants to fetch a list that is older than an hour, and there is no network here.
-  if (existsSync(join(SOURCE, 'library_index.json'))) {
+  if (existsSync(join(source, 'library_index.json'))) {
     const index = join(folder, 'data', 'library_index.json');
-    await copyFile(join(SOURCE, 'library_index.json'), index);
+    await copyFile(join(source, 'library_index.json'), index);
     const old = new Date(Date.now() - 3 * 24 * 3600 * 1000);
     await utimes(index, old, old);
   }
@@ -37,6 +41,19 @@ const failed = (result: BuildResult): Extract<BuildResult, { ok: false }> => {
   if (result.ok) throw new Error('The build should have failed.');
   return result;
 };
+
+/** When the board's own light (pin 13) goes on and off in 2.2 seconds, on a virtual board with this program. */
+function flipsOf(hex: string, type: string): number[] {
+  const nets = defOf(type)!.pins.map((pin) => (pin.id === 'd13' ? 'light' : pin.id.startsWith('gnd') ? '0' : '-')).join(' ');
+  const circuit = new Quick([['U', type, nets], ['G', 'ground', '0'], ['R', 'resistor', 'light 0', { ohms: 1000 }]], new Map([['U', programOf(hex, type === 'arduino-mega' ? 'atmega2560' : 'atmega328p')]]));
+  const flips: number[] = [];
+  for (let on = false, t = 0; t < 2.2; t += 1e-3) {
+    const now = circuit.run(1e-3).volts('light') > 2.5;
+    if (now !== on) flips.push(circuit.bench.time);
+    on = now;
+  }
+  return flips;
+}
 
 describe.skipIf(why !== '')('the real arduino-cli', () => {
   let folder: string;
@@ -185,6 +202,81 @@ describe.skipIf(why !== '')('the real arduino-cli', () => {
     expect(debug.text).toBe(plain.text);
   }, 60_000);
 
+  const AVR = ['uno', 'nano', 'mega', 'leonardo', 'micro', 'pro'].map((name) => `arduino:avr:${name}`);
+  it.each(['arduino', 'c', 'cpp', 'asm'] as const)('builds the first program in %s for every AVR board, without a word against it', async (language) => {
+    const { main } = LANGUAGES.find((l) => l.id === language)!;
+    for (const board of AVR) {
+      const result = await tools.build(sketchOf({ [main]: starterProgram(language, board) }), board);
+      expect(result, `${board} ${JSON.stringify(result)}`).toMatchObject({ ok: true, issues: [], hex: expect.stringMatching(/^:[0-9A-F]+\r?\n/) });
+      // A main() of the user's own takes the place of Arduino's, so nothing of Arduino is in the program.
+      if (result.ok && language !== 'arduino') expect(result.flash.used).toBeLessThan(400);
+    }
+  }, 240_000);
+
+  it.each([
+    ['arduino-uno', 'arduino:avr:uno'],
+    ['arduino-nano', 'arduino:avr:nano'],
+    ['arduino-mega', 'arduino:avr:mega'],
+  ])('every first program really blinks on the virtual %s, once a second', async (type, board) => {
+    for (const { id, main } of LANGUAGES.filter((l) => whyNot(l.id, board) === undefined)) {
+      const result = await tools.build(sketchOf({ [main]: starterProgram(id, board) }), board);
+      if (!result.ok || result.hex === null) throw new Error(`${id}: ${JSON.stringify(result.issues)}`);
+      const flips = flipsOf(result.hex, type);
+      expect(flips.length, id).toBeGreaterThanOrEqual(4);
+      // Half a second on, half a second off, within 2 %.
+      for (let i = 1; i < flips.length; i++) expect(Math.abs(flips[i]! - flips[i - 1]! - 0.5), `${id}: ${flips.join(' ')}`).toBeLessThan(0.01);
+    }
+  }, 240_000);
+
+  it.each(['c', 'cpp', 'asm'] as const)('builds the first program in %s for debugging', async (language) => {
+    const { main } = LANGUAGES.find((l) => l.id === language)!;
+    const result = await tools.build(sketchOf({ [main]: starterProgram(language, 'arduino:avr:uno') }), 'arduino:avr:uno', { debug: true });
+    expect(result, JSON.stringify(result.issues)).toMatchObject({ ok: true, issues: [] });
+    expect(result.ok && result.debug!.files).toEqual([main]);
+    expect(result.ok && result.debug!.lines.filter((line) => line.start).length).toBeGreaterThan(3);
+    // Every line the program can stop at lies in a function of the user's, or in the assembly file itself.
+    const own = result.ok ? result.debug!.functions.filter((f) => f.file === 0) : [];
+    expect(own.map((f) => f.name)).toContain(language === 'asm' ? 'main.S' : 'main');
+    expect(result.ok && result.debug!.lines.every((line) => own.some((f) => line.address >= f.from && line.address < f.to))).toBe(true);
+    // It still waits half a second, and not some other time.
+    const flips = result.ok ? flipsOf(result.hex!, 'arduino-uno') : [];
+    expect(flips.length).toBeGreaterThanOrEqual(4);
+    for (let i = 1; i < flips.length; i++) expect(Math.abs(flips[i]! - flips[i - 1]! - 0.5), flips.join(' ')).toBeLessThan(0.03);
+  }, 60_000);
+
+  it('gives the errors of the assembler at their lines', async () => {
+    const code = '#include <avr/io.h>\n.global main\nmain:\n  foo r1, r2\n  ldi r3, 5\n  mov r1 r2\n  sbi 4, 9\n  rjmp main\n';
+    const result = failed(await tools.build(sketchOf({ 'main.S': code }), 'arduino:avr:uno'));
+    expect(result.reason).toBe('errors');
+    expect(result.issues).toMatchObject([
+      { level: 'error', file: 'main.S', line: 4, text: "unknown opcode `foo'", hint: expect.stringContaining('no instruction called foo') },
+      { level: 'error', file: 'main.S', line: 5, text: 'register number above 15 required', hint: expect.stringContaining('r16 to r31') },
+      { level: 'error', file: 'main.S', line: 6, text: "`,' required", hint: expect.stringContaining('comma') },
+      { level: 'error', file: 'main.S', line: 7, text: 'number must be positive and less than 8', hint: expect.stringContaining('bit from 0 to 7') },
+    ]);
+    expect(JSON.stringify(result)).not.toContain(folder);
+  }, 60_000);
+
+  it('gives the errors of plain C at their lines, and says where a program without main() begins', async () => {
+    const wrong = failed(await tools.build(sketchOf({ 'main.c': '#include <avr/io.h>\n\nint main(void) {\n  DDRB = lamp;\n  uint9_t x = 1\n  return x;\n}\n' }), 'arduino:avr:uno'));
+    expect(wrong.issues.filter((i) => i.level === 'error')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ file: 'main.c', line: 4, text: expect.stringContaining("'lamp' undeclared"), hint: expect.stringContaining('The name lamp is not known here') }),
+      expect.objectContaining({ file: 'main.c', line: 5, text: expect.stringContaining("unknown type name 'uint9_t'"), hint: expect.stringContaining('uint9_t is not a kind of value') }),
+    ]));
+    const empty = failed(await tools.build(sketchOf({ 'main.c': 'int twice(int x) { return x * 2; }\n' }), 'arduino:avr:uno'));
+    expect(empty.issues).toMatchObject([{ file: null, text: "undefined reference to `setup'", hint: expect.stringContaining('int main(void)') }, { file: null, text: "undefined reference to `loop'" }]);
+  }, 60_000);
+
+  it('puts C++, C and assembly together in one Arduino program', async () => {
+    const sketch = sketchOf({
+      'sketch.ino': 'extern "C" { int twice(int); int thrice(int); }\nvoid setup() { Serial.begin(9600); Serial.println(twice(4) + thrice(5)); }\nvoid loop() {}\n',
+      'twice.c': 'int twice(int x) { return x * 2; }\n',
+      'thrice.S': '.global thrice\nthrice:\n  movw r18, r24\n  add r24, r18\n  adc r25, r19\n  add r24, r18\n  adc r25, r19\n  ret\n',
+      'notes.py': 'this is not C',
+    });
+    expect(await tools.build(sketch, 'arduino:avr:uno')).toMatchObject({ ok: true, issues: [] });
+  }, 60_000);
+
   it('says that a pack is missing, and that a board does not exist', async () => {
     const blink = sketchOf({ 'sketch.ino': 'void setup() {}\nvoid loop() {}\n' });
     expect(failed(await tools.build(blink, 'nosuchmaker:nosucharch:board'))).toMatchObject({ reason: 'no-pack' });
@@ -221,7 +313,7 @@ describe.skipIf(why !== '')('the real arduino-cli, from nothing', () => {
       expect(JSON.stringify(answer?.json?.warnings)).toContain('127.0.0.1:9');
       await expect(access(join(folder, 'data', 'package_index.json'))).rejects.toThrow();
       // And Anu still has something to offer.
-      expect((await tools.packs()).map((pack) => pack.id)).toEqual(['arduino:avr']);
+      expect((await tools.packs()).map((pack) => pack.id)).toEqual(KNOWN.map((pack) => pack.id));
       await expect(tools.libraries('servo')).rejects.toThrow('not on this computer yet');
     } finally {
       tools.close();
@@ -242,9 +334,10 @@ describe.skipIf(why !== '')('the real arduino-cli, from nothing', () => {
       return found;
     };
     try {
-      // A program long enough to keep the compiler busy for seconds: thousands of small functions.
+      // A program long enough to keep the compiler busy for seconds: thousands of small functions. Not in the .ino file:
+      // arduino-cli collects the functions of that one by itself first, and no compiler runs for as long as that takes.
       const long = Array.from({ length: 12_000 }, (_, i) => `int f${i}(int x) { return x * ${i} + (x >> ${i % 7}) + f${Math.max(0, i - 1)}(x); }`).join('\n');
-      const building = tools.build(sketchOf({ 'sketch.ino': `${long}\nvoid setup() { Serial.begin(9600); Serial.print(f11999(analogRead(0))); }\nvoid loop() {}\n` }), 'arduino:avr:uno');
+      const building = tools.build(sketchOf({ 'sketch.ino': 'int f11999(int x);\nvoid setup() { Serial.begin(9600); Serial.print(f11999(analogRead(0))); }\nvoid loop() {}\n', 'long.cpp': `${long}\n` }), 'arduino:avr:uno');
       // How soon the compiler starts depends on how busy this computer is, and is not what is tested. A build that ended first is a failure at once.
       let ended = false;
       void building.finally(() => (ended = true));
@@ -258,6 +351,29 @@ describe.skipIf(why !== '')('the real arduino-cli, from nothing', () => {
       await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   }, 100_000);
+});
+
+// The Raspberry Pi Pico's pack is 113 MB, so it is only tested where it is installed already. The Arduino data folder with it is named by ANU_TEST_PICO_DATA.
+const PICO = process.env.ANU_TEST_PICO_DATA;
+describe.skipIf(real === undefined || PICO === undefined || !existsSync(join(PICO, 'packages', 'arduino', 'hardware', 'mbed_rp2040')))('the real pack for the Raspberry Pi Pico', () => {
+  it.each(['arduino', 'cpp'] as const)('builds the first program in %s and gives the file for its drive', async (language) => {
+    const folder = await home(PICO!);
+    const tools = new Tools({ home: folder, tell: () => {} });
+    const board = 'arduino:mbed_rp2040:pico';
+    try {
+      const { main } = LANGUAGES.find((l) => l.id === language)!;
+      const result = await tools.build(sketchOf({ [main]: starterProgram(language, board) }), board);
+      expect(result, JSON.stringify(result.issues)).toMatchObject({ ok: true, issues: [], hex: null, uf2: expect.any(Uint8Array) });
+      if (!result.ok) return;
+      // Every block of a UF2 file is 512 bytes and begins with these two numbers.
+      expect(result.uf2!.length % 512).toBe(0);
+      expect(uf2Problem(result.uf2!)).toBeUndefined();
+      expect(result.flash.of).toBe(2097152);
+    } finally {
+      tools.close();
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, 240_000);
 });
 
 // Really downloads about 35 MB from Arduino. Run it with ANU_TEST_NETWORK=1 when the download itself is to be proven.

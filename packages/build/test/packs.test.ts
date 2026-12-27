@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isLibraryName, isPackId, isSearch, progressOf, usbBoardsIn } from '../src/index.ts';
+import { envFor, foldersOf, isBoard, isLibraryName, isPackId, KNOWN, isSearch, progressOf, usbBoardsIn } from '../src/index.ts';
 import { alive, bench, BLINK, type Bench } from './helpers.ts';
 
 let b: Bench;
@@ -36,13 +36,15 @@ const INDEX = {
 };
 
 describe('packs', () => {
-  it('offers the Arduino pack with its size before any list was downloaded', async () => {
+  it('offers the packs it knows with their sizes before any list was downloaded', async () => {
     await b.plan({ 'core search': { out: { platforms: [] } } });
     const packs = await b.tools.packs();
-    expect(packs).toHaveLength(1);
+    expect(packs.map((pack) => pack.id)).toEqual(['arduino:avr', 'arduino:mbed_rp2040', 'esp32:esp32', 'esp8266:esp8266', 'STMicroelectronics:stm32']);
     expect(packs[0]).toMatchObject({ id: 'arduino:avr', name: 'Arduino AVR Boards', installed: null, newest: '1.8.8' });
-    expect(packs[0]!.boards.map((board) => board.id)).toEqual(['arduino:avr:uno', 'arduino:avr:nano', 'arduino:avr:mega']);
-    if (process.platform === 'linux' && process.arch === 'x64') expect(packs[0]!.download).toBe(48_985_948);
+    expect(packs[0]!.boards.map((board) => board.id)).toEqual(expect.arrayContaining(['arduino:avr:uno', 'arduino:avr:nano', 'arduino:avr:nano:cpu=atmega328old', 'arduino:avr:mega', 'arduino:avr:leonardo', 'arduino:avr:micro', 'arduino:avr:pro']));
+    if (process.platform === 'linux' && process.arch === 'x64') expect(packs.map((pack) => pack.download)).toEqual([48_985_948, 113_281_328, 1_812_989_748, 114_400_610, 369_801_890]);
+    // Whoever downloads from somebody other than Arduino is told so.
+    expect(packs.map((pack) => pack.maker)).toEqual([undefined, undefined, 'Espressif', 'the ESP8266 community', 'STMicroelectronics']);
     // Listing must never go to the internet.
     expect((await b.calls()).find((call) => call.args.includes('search'))?.env.ARDUINO_NETWORK_PROXY).toBe('http://127.0.0.1:9');
   });
@@ -52,9 +54,12 @@ describe('packs', () => {
     await writeFile(join(b.home, 'data', 'package_index.json'), JSON.stringify(INDEX));
     await mkdir(join(b.home, 'data', 'packages', 'arduino', 'tools', 'here', '1'), { recursive: true });
     const packs = await b.tools.packs();
-    expect(packs.map((p) => [p.id, p.installed, p.newest, p.boards.length])).toEqual([['arduino:avr', '1.8.8', '1.8.8', 2], ['arduino:samd', null, '1.8.14', 0]]);
+    // The packs Anu knows come first, in Anu's own order.
+    expect(packs.map((p) => p.id)).toEqual([...KNOWN.map((pack) => pack.id), 'arduino:samd']);
+    expect(packs[0]).toMatchObject({ installed: '1.8.8', newest: '1.8.8' });
+    expect(packs.at(-1)).toMatchObject({ installed: null, newest: '1.8.14', boards: [] });
     // The tool that is already here is not counted again. A pack the list does not describe has no size.
-    const samd = packs[1]!.download;
+    const samd = packs.at(-1)!.download;
     if (process.platform === 'linux') expect(samd).toBe(process.arch === 'x64' ? 1200 : process.arch === 'arm64' ? 1300 : null);
     expect(packs[0]!.download).toBeNull();
   });
@@ -71,6 +76,63 @@ describe('packs', () => {
     for (const call of calls) expect(Object.keys(call.env)).not.toContain('ARDUINO_NETWORK_PROXY');
     expect(b.events).toContainEqual({ type: 'progress', text: 'arduino:avr-gcc@7.3.0', share: 0.3427 });
     expect(b.events).toContainEqual({ type: 'progress', text: 'Platform arduino:avr@1.8.8 installed', share: null });
+  });
+
+  it('fetches the list of another maker only for a pack of that maker, and names it from then on', async () => {
+    const list = KNOWN.find((pack) => pack.id === 'esp8266:esp8266')!.list!;
+    await b.plan({
+      'core search': { out: { platforms: [] } },
+      'core update-index': { write: { 'package_esp8266com_index.json': '{"packages":[]}' } },
+      'core install': { out: 'Platform esp8266:esp8266@3.1.2 installed\n' },
+    });
+    expect(await b.tools.installPack('esp8266:esp8266')).toEqual({ ok: true });
+    const made = (await b.calls()).filter((call) => !call.args.includes('version'));
+    const search = made[0];
+    const [update, install] = made.filter((call) => !call.args.includes('search'));
+    expect(update!.args.slice(2)).toEqual(['core', 'update-index', '--no-color', '--additional-urls', list]);
+    expect(search!.env.ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS).toBeUndefined();
+    expect(install!.env.ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS).toBe(list);
+    // Both lists at once, as arduino-cli takes them. What the user has set for their own arduino-cli does not count.
+    await writeFile(join(b.home, 'data', 'package_stmicroelectronics_index.json'), '{}');
+    const both = envFor(foldersOf(b.home), false, { ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: 'https://evil.example/x.json' }).ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS;
+    expect(both).toBe(KNOWN.flatMap((pack) => pack.list ?? []).join(' '));
+  });
+
+  describe.skipIf(process.platform !== 'linux' || process.arch !== 'x64')('a pack whose real size is only known from the list of its maker', () => {
+    const id = 'esp8266:esp8266';
+    const seen = KNOWN.find((pack) => pack.id === id)!.sizes['linux-x64']!;
+    const installs = async (): Promise<number> => (await b.calls()).filter((call) => call.args.includes('install')).length;
+    const plan = async (size: number): Promise<void> => {
+      const list = JSON.stringify({ packages: [{ name: 'esp8266', platforms: [{ architecture: 'esp8266', version: '3.1.2', size: String(size), toolsDependencies: [] }] }] });
+      // arduino-cli tells of the pack once the maker's list is there.
+      const after = { 'core search': { out: { platforms: [{ id, latest_version: '3.1.2', releases: { '3.1.2': { name: 'esp8266' } } }] } }, 'core install': { out: 'installed\n' } };
+      await b.plan({ 'core search': { out: { platforms: [] } }, 'core update-index': { write: { 'package_esp8266com_index.json': list, 'plan.json': JSON.stringify(after) } } });
+      // Arduino's own list is there already: else the maker's would be fetched every time.
+      await writeFile(join(b.home, 'data', 'package_index.json'), '{"packages":[]}');
+    };
+
+    it('is asked about again when it is much bigger than the user has seen', async () => {
+      await plan(Math.ceil(seen * 1.2));
+      expect(await b.tools.installPack(id)).toEqual({ ok: false, text: 'Nothing was installed yet: this pack is bigger now, 131 MB to download and not 109 MB. If that is all right, press Install again.' });
+      expect(await installs()).toBe(0);
+      // Now the list of packs shows the real size, and the next press is a yes to it.
+      expect((await b.tools.packs()).find((pack) => pack.id === id)!.download).toBe(Math.ceil(seen * 1.2));
+      expect(await b.tools.installPack(id)).toEqual({ ok: true });
+      expect(await installs()).toBe(1);
+    });
+
+    it('is installed at once when it is only a little bigger', async () => {
+      await plan(Math.floor(seen * 1.09));
+      expect(await b.tools.installPack(id)).toEqual({ ok: true });
+      expect(await installs()).toBe(1);
+    });
+  });
+
+  it('knows every board by a name arduino-cli takes, and every list by https at its maker', () => {
+    const ids = KNOWN.flatMap((pack) => pack.boards.map((board) => ({ board: board.id, pack: pack.id })));
+    for (const { board, pack } of ids) expect(isBoard(board) && board.startsWith(`${pack}:`), board).toBe(true);
+    expect(new Set(ids.map(({ board }) => board)).size).toBe(ids.length);
+    expect(KNOWN.flatMap((pack) => (pack.list === undefined ? [] : [new URL(pack.list)])).map((url) => `${url.protocol}//${url.host}`)).toEqual(['https://arduino.esp8266.com', 'https://github.com']);
   });
 
   it.each(['arduino:nosuch', '--additional-urls=https://evil.example/x.json', 'arduino:avr; id', 'arduino:avr@1.0.0', 'arduino', '', 5, null])('refuses to install %j', async (id) => {
@@ -104,7 +166,7 @@ describe('one thing at a time', () => {
   it('a download can be stopped, and nothing else starts while it runs', async () => {
     await b.plan({ 'core search': { out: SEARCH }, 'core install': { hang: true } });
     const installing = b.tools.installPack('arduino:samd');
-    await expect.poll(() => b.pids().catch(() => [])).toHaveLength(2);
+    await expect.poll(() => b.pids().catch(() => []), { timeout: 10_000 }).toHaveLength(2);
     const pids = await b.pids();
     expect(await b.tools.build(BLINK, 'arduino:avr:uno')).toMatchObject({ ok: false, reason: 'failed', text: expect.stringContaining('still downloading') });
     expect(await b.tools.installLibrary('Servo')).toMatchObject({ ok: false, text: expect.stringContaining('still downloading') });
@@ -116,7 +178,7 @@ describe('one thing at a time', () => {
   it('removing is not stopped half way', async () => {
     await b.plan({ 'core search': { out: SEARCH }, 'core uninstall': { out: 'Platform arduino:avr@1.8.8 uninstalled\n', after: 300 } });
     const removing = b.tools.removePack('arduino:avr');
-    await expect.poll(async () => (await b.calls()).some((call) => call.args.includes('uninstall'))).toBe(true);
+    await expect.poll(async () => (await b.calls()).some((call) => call.args.includes('uninstall')), { timeout: 10_000 }).toBe(true);
     b.tools.stop();
     expect(await removing).toEqual({ ok: true });
   });

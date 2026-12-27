@@ -45,8 +45,9 @@ export function parseFor(prop: NumberProp, text: string): Parsed {
   return { ok: false, text: `${prop.label} must be from ${formatValue(prop.min, prop.unit)} to ${formatValue(prop.max, prop.unit)}.` };
 }
 
-/** Prefixes make no sense on a percentage or on something without a unit. */
-const takesPrefix = (unit: string): boolean => unit !== '' && unit !== '%' && unit !== '°C';
+/** Units that nobody writes with k, m or µ in front, or that have none: 0.1 lux is not "100 mlux", 1013 hPa is not "1.01 khPa". */
+const PLAIN_UNITS: ReadonlySet<string> = new Set(['', '%', '°C', '°', 'cm', 'm', 'hPa', 'lux']);
+const takesPrefix = (unit: string): boolean => !PLAIN_UNITS.has(unit);
 
 function split(value: number, unit: string, digits: number): [number: string, letter: string] {
   if (value === 0 || !Number.isFinite(value)) return [String(value + 0), ''];

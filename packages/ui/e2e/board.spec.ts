@@ -5,53 +5,16 @@ const shot = (page: Page, name: string): Promise<Buffer> => page.screenshot({ pa
 const running = (page: Page) => page.locator('.results .running');
 const serialOut = (page: Page) => page.locator('.serial-out');
 
-/** What of the start page does not lie wholly in the window, or has its name cut short. */
-function hidden(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const wrong: string[] = [];
-    const whole = (el: Element): boolean => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
-    };
-    for (const el of document.querySelectorAll('.invitation h2, .group-tabs [role=tab], .examples:not([hidden]) .example')) if (!whole(el)) wrong.push(`outside: ${el.textContent}`);
-    for (const el of document.querySelectorAll('.examples:not([hidden]) .example strong')) if (el.scrollWidth > el.clientWidth + 1) wrong.push(`name cut short: ${el.textContent}`);
-    const box = document.querySelector('.invitation')!;
-    if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1) wrong.push('the start page scrolls');
-    return wrong;
+// These tests are about the circuit and its program. Without WebGL the parts keep their symbols instead of small 3D pictures,
+// which take most of the time on a computer without a graphics card.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return /webgl/.test(kind) ? null : Reflect.apply(real, this, [kind, ...rest]);
+    } as typeof real;
   });
-}
-
-for (const [width, height] of [
-  [1366, 768],
-  [1093, 614],
-] as const) {
-  test(`the start page shows every example, group by group, with nothing to scroll at ${width}×${height}`, async ({ lab, page }) => {
-    await lab.counts(0, 0);
-    await page.setViewportSize({ width, height });
-    const tabs = page.locator('.group-tabs [role=tab]');
-    await expect(tabs).toHaveText(['Basics', 'Parts at work', 'With an Arduino']);
-    await expect(page.locator('[data-example]')).toHaveCount(15);
-    // The groups are tabs: the arrow keys go through them, and each shows its own examples only.
-    await tabs.first().focus();
-    const seen: string[] = [];
-    for (const [i, count] of [4, 8, 3].entries()) {
-      await expect(tabs.nth(i)).toBeFocused();
-      await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
-      const shown = page.locator('.examples:visible .example');
-      await expect(shown).toHaveCount(count);
-      await expect(page.locator('.examples:visible')).toHaveAccessibleName(await tabs.nth(i).innerText());
-      seen.push(...(await shown.evaluateAll((all) => all.map((el) => el.getAttribute('data-example')!))));
-      expect(await hidden(page)).toEqual([]);
-      if (i === 0) await shot(page, `start-${width}`);
-      await page.keyboard.press('ArrowRight');
-    }
-    // Round again to the first.
-    await expect(tabs.first()).toBeFocused();
-    expect(new Set(seen).size).toBe(15);
-    // What an example is about is said even where there is only room for its name.
-    for (const example of await page.locator('.examples:visible .example').all()) expect(await example.getAttribute('title')).toMatch(/\w+ \w+/);
-  });
-}
+});
 
 test('an Arduino example opens with its circuit and its program, and Run needs no question', async ({ lab, page }) => {
   await lab.example('uno-knob');

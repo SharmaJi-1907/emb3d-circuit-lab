@@ -1,7 +1,7 @@
 // A board is data: its pins, facts and 3D shape, each with where it comes from. Lengths are millimetres.
 // x goes to the right and y down, seen from above, from the board's top left corner; z goes up from the top of the board.
 import type { BoardId } from './code.ts';
-import type { Source } from './parts.ts';
+import type { Fact, Source } from './parts.ts';
 
 export type PinKind = 'power' | 'ground' | 'digital' | 'analog' | 'control' | 'other';
 
@@ -38,6 +38,11 @@ export type Solid = {
   readonly light?: { readonly from: string; readonly colour: 'red' | 'green' | 'yellow' | 'blue' };
   /** Words printed on its top. */
   readonly text?: string;
+  /**
+   * The way those words run on the real board, seen from above: degrees clockwise from "left to right", not counted from `angle`.
+   * Without it they run along the longer side, from left to right or downwards.
+   */
+  readonly textTurn?: number;
 } & ({ readonly box: readonly [width: number, depth: number] } | { readonly round: number });
 
 export interface BoardDef {
@@ -53,7 +58,7 @@ export interface BoardDef {
   readonly holes: readonly { readonly x: number; readonly y: number; readonly d: number }[];
   readonly pins: readonly BoardPin[];
   readonly solids: readonly Solid[];
-  readonly facts: readonly { readonly name: string; readonly value: string; readonly source: number }[];
+  readonly facts: readonly Fact[];
   readonly warnings: readonly string[];
   /** The maker's page. We do not ship datasheets. */
   readonly page: string;

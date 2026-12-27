@@ -10,7 +10,8 @@ import { boardChoices, boardParts, buildIdOf } from '../src/code/boards.ts';
 import { Builder } from '../src/code/builder.ts';
 import { plainWords, verdict, whereOf } from '../src/code/results.ts';
 import { MOST_LETTERS, MOST_LINES, MOST_POINTS, numbersOf, Plot, roundRange, SerialLog, ticks } from '../src/logic/serial.ts';
-import { fileOrder, starterFor, STARTER } from '../src/logic/sketch.ts';
+import { LANGUAGES, starterProgram, whyNot } from '@anu/document';
+import { fileOrder, starterFor } from '../src/logic/sketch.ts';
 import { sizeText } from '../src/logic/values.ts';
 import { add, newEditor } from './helpers.ts';
 
@@ -102,8 +103,11 @@ describe('the plotter', () => {
 
 describe('the code files', () => {
   it('start with a sketch that blinks and that the stand-in finds nothing wrong with', () => {
-    expect(issuesOf({ 'sketch.ino': STARTER })).toEqual([]);
-    expect(pretendOf({ 'sketch.ino': STARTER })).toMatchObject({ light: true, wait: 500, every: 1000, prints: [], listens: false });
+    for (const { id, main } of LANGUAGES.filter((l) => l.id !== 'python' && whyNot(l.id, 'arduino:avr:uno') === undefined)) {
+      const code = { [main]: starterProgram(id, 'arduino:avr:uno') };
+      expect(issuesOf(code), id).toEqual([]);
+      expect(pretendOf(code), id).toMatchObject({ light: true, wait: 500, prints: [], listens: false });
+    }
   });
 
   it('are shown with the main file first, then by name as people sort names', () => {
@@ -177,8 +181,8 @@ describe('the stand-in for the build tools', () => {
       expect(result.memory).toEqual({ used: 9 + 3 + 175, of: 2048 });
       expect(heard.filter((e) => e.type === 'progress').map((e) => e.share)).toEqual([0, 0.5, 1]);
       // A board that has no virtual chip gets a program for the real board only.
-      const mega = await done(code.build(sketch(OK), 'arduino:avr:mega'));
-      expect(mega.ok && mega.hex).toBeNull();
+      const leonardo = await done(code.build(sketch(OK), 'arduino:avr:leonardo'));
+      expect(leonardo.ok && leonardo.hex).toBeNull();
     });
 
     it('uses a real program for a sketch it knows by heart', async () => {
@@ -207,14 +211,14 @@ describe('the stand-in for the build tools', () => {
     it('installs and removes packs and libraries, shows sizes first, and refuses clearly when offline', async () => {
       const packs = await code.packs();
       expect(packs.find((p) => p.id === 'arduino:avr')?.installed).toBe('1.8.8');
-      expect(packs.find((p) => p.id === 'esp32:esp32')).toMatchObject({ installed: null, download: 527 * 1024 * 1024 });
+      expect(packs.find((p) => p.id === 'esp32:esp32')).toMatchObject({ installed: null, download: 1729 * 1024 * 1024 });
       code.pretend({ online: false });
       const refused = await done(code.installPack('esp32:esp32'));
       expect(refused.ok).toBe(false);
       expect(!refused.ok && refused.text).toContain('not connected to the internet');
       code.pretend({ online: true });
       expect(await done(code.installPack('esp32:esp32'))).toEqual({ ok: true });
-      expect((await code.packs()).find((p) => p.id === 'esp32:esp32')?.installed).toBe('4.0.0');
+      expect((await code.packs()).find((p) => p.id === 'esp32:esp32')?.installed).toBe('3.3.12');
       expect(await done(code.build(sketch(OK), 'esp32:esp32:esp32'))).toMatchObject({ ok: true, hex: null });
       await code.removePack('esp32:esp32');
       expect((await code.packs()).find((p) => p.id === 'esp32:esp32')?.installed).toBeNull();
@@ -410,15 +414,17 @@ describe('the words for a result', () => {
 });
 
 describe('the boards to build for', () => {
-  it('are the virtual boards first, then the boards of installed packs, each once', () => {
+  it('are the virtual boards first, then all others that are known, also before their pack is there, each once', () => {
     const packs = [
       { id: 'arduino:avr', name: 'AVR', installed: '1', newest: '1', download: 1, boards: [{ id: 'arduino:avr:uno', name: 'Arduino Uno' }, { id: 'arduino:avr:mega', name: 'Arduino Mega 2560' }] },
       { id: 'esp32:esp32', name: 'ESP32', installed: null, newest: '1', download: 1, boards: [{ id: 'esp32:esp32:esp32', name: 'ESP32 Dev Module' }] },
     ];
-    expect(boardChoices(PARTS, packs)).toEqual([
+    const boards = PARTS.filter((p) => p.type === 'arduino-uno' || p.type === 'arduino-nano');
+    expect(boardChoices(boards, packs)).toEqual([
       { id: 'arduino:avr:uno', name: 'Arduino Uno', part: 'arduino-uno' },
       { id: 'arduino:avr:nano', name: 'Arduino Nano', part: 'arduino-nano' },
       { id: 'arduino:avr:mega', name: 'Arduino Mega 2560' },
+      { id: 'esp32:esp32:esp32', name: 'ESP32 Dev Module' },
     ]);
   });
 

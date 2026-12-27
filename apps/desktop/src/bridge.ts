@@ -32,6 +32,7 @@ export interface Bridge {
 export const CODE_CALLS = [
   'tools', 'getTools', 'build', 'stop', 'packs', 'installPack', 'removePack', 'libraries', 'installLibrary', 'removeLibrary',
   'ports', 'upload', 'examine', 'openSerial', 'writeSerial', 'closeSerial',
+  'runPython', 'stopPython', 'savePython', 'firmware', 'installFirmware',
 ] as const satisfies readonly (keyof Omit<CodeTools, 'listen'>)[];
 /** Fails to compile when `CodeTools` gets a call that is not in the list. */
 export const ALL_CODE_CALLS: Exclude<keyof Omit<CodeTools, 'listen'>, (typeof CODE_CALLS)[number]> extends never ? true : never = true;

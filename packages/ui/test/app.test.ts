@@ -7,6 +7,7 @@ import { find } from '../src/logic/search.ts';
 import { sceneOf } from '../src/logic/scene.ts';
 import { filesOf, isId, netsOf, openFiles } from '@anu/document';
 import { add, defOf, newEditor, pin, wire } from './helpers.ts';
+import { tidy } from './tidy.ts';
 
 describe('search', () => {
   it('finds parts by name and by other words, best first', () => {
@@ -45,14 +46,20 @@ describe('keys', () => {
 });
 
 describe('the examples', () => {
-  it('are twelve circuits and three with a board and its program, each in a group of the start page', () => {
-    const boards = EXAMPLES.filter((x) => Object.values(x.parts).some((p) => defOf(p.type)?.board !== undefined));
-    expect(boards.map((x) => x.id)).toEqual(['uno-blink', 'uno-knob', 'uno-button']);
-    expect(boards.every((x) => x.group === 'arduino' && x.code?.includes('void loop()'))).toBe(true);
-    expect(EXAMPLES.filter((x) => x.code === undefined)).toHaveLength(12);
-    expect(new Set(EXAMPLES.map((x) => x.id)).size).toBe(15);
-    for (const [group] of GROUPS) expect(EXAMPLES.filter((x) => x.group === group).length).toBeGreaterThan(2);
-    expect(EXAMPLES.every((x) => GROUPS.some(([group]) => group === x.group))).toBe(true);
+  it('are each in a group of the start page, with a program when there is a board', () => {
+    const withBoard = (type: string): string[] => EXAMPLES.filter((x) => Object.values(x.parts).some((p) => p.type === type)).map((x) => x.id);
+    const inGroup = (group: string): string[] => EXAMPLES.filter((x) => x.group === group).map((x) => x.id);
+    expect(withBoard('arduino-uno')).toEqual(inGroup('arduino'));
+    expect(withBoard('pico')).toEqual(inGroup('python'));
+    for (const x of EXAMPLES) {
+      const board = Object.values(x.parts).some((p) => defOf(p.type)?.board !== undefined);
+      expect(x.code !== undefined, x.id).toBe(board);
+      if (board) expect(x.code, x.id).toContain(x.group === 'python' ? 'while True:' : 'void loop()');
+      expect(x.file, x.id).toBe(x.group === 'python' ? 'main.py' : undefined);
+    }
+    expect(new Set(EXAMPLES.map((x) => x.id)).size).toBe(EXAMPLES.length);
+    expect(new Set(EXAMPLES.map((x) => x.name)).size).toBe(EXAMPLES.length);
+    expect(GROUPS.map(([group]) => inGroup(group).length)).toEqual([4, 9, 2, 11, 2]);
   });
 });
 
@@ -62,9 +69,14 @@ describe.each(EXAMPLES.map((x) => [x.name, x] as const))('example: %s', (_, exam
     expect(e.run('Example', buildExample(example))).not.toBeNull();
     expect(e.circuit.parts.size).toBe(Object.keys(example.parts).length);
     const scene = sceneOf(e.circuit, defOf);
-    // A board is there for its pins to be used one by one. Every other pin is joined.
-    expect(scene.pins.filter((p) => !p.joined && defOf(p.part.type)?.board === undefined)).toEqual([]);
-    expect(e.sketch.get('sketch.ino')).toBe(example.code);
+    // A board is there for its pins to be used one by one. Every other pin is joined, or the example says that it is not.
+    expect(scene.pins.filter((p) => !p.joined && defOf(p.part.type)?.board === undefined).map((p) => `${p.part.id}.${p.pin}`).sort()).toEqual([...(example.open ?? [])].sort());
+    // An input that is left open would pick up anything.
+    for (const name of example.open ?? []) {
+      const [part = '', pin = ''] = name.split('.');
+      expect(['output', 'passive'], name).toContain(defOf(example.parts[part]!.type)!.pins.find((p) => p.id === pin)!.role);
+    }
+    expect(e.sketch.get(example.file ?? 'sketch.ino')).toBe(example.code);
     expect(e.sketch.size).toBe(example.code === undefined ? 0 : 1);
     for (const { path } of scene.wires) expect(path.length).toBeGreaterThan(1);
     e.doc.undo();
@@ -86,7 +98,16 @@ describe.each(EXAMPLES.map((x) => [x.name, x] as const))('example: %s', (_, exam
     expect(opened.project.sketch).toEqual(e.sketch);
   });
 
-  it('has no wire running over a part or over a pin it does not join', () => {
+  it('can be read without doubt: no part on another, and no wire on another or over a pin it does not join', () => {
+    const e = newEditor();
+    e.run('Example', buildExample(example));
+    const { doubts, crossings } = tidy(e.circuit);
+    expect(doubts).toEqual([]);
+    // The 555 has all its wires in one place.
+    expect(crossings.length).toBeLessThanOrEqual(example.id === 'blinker' ? 8 : 4);
+  });
+
+  it('has no wire running over a part', () => {
     const e = newEditor();
     e.run('Example', buildExample(example));
     const { parts, wires } = sceneOf(e.circuit, defOf);

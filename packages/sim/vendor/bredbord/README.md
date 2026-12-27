@@ -14,22 +14,38 @@ Check the types with `node_modules/.bin/tsc -p packages/sim/vendor/bredbord`.
 
 ### Left out
 
-Anu does not use these yet, or does them itself:
+Anu does not use these, or does them itself:
 
-- Raspberry Pi Pico, ESP32, the 6502 computer with its memories, BASIC and Doom
-- screens, sensors, L293D, ULN2003A, the passive buzzer, everything that makes sound
+- the 6502 computer with its memories, BASIC and Doom, the colour screens on SPI, the USB serial module, the crystal
+- everything that makes samples of sound (`amp.ts`, `ear.ts`, the voices of the buzzers): see `sounders.ts` below
 - the breadboard and its wires. Pins are plain net numbers and the caller says which nets a supply holds. A Nano's 5V
   net has to be given that way too (it stands for the USB cable)
 - its meters, its oscilloscope, the power module, the sketches that need EEPROM
+- the lamp over the desk (`setDeskLamp()` in `sim/modules/photoresistor.ts`): the light is a value of the part
+- of the Pico and the ESP32: fetching and saving their programs, their threads, screens and networks. A program is
+  an `image` that is made before
 - the sketches built into the Nano (`Pins`, `blink`, `SKETCHES`, `sketchOf`, `BOOT_TIME` in `sim/nano.ts`). A Nano
   without a program does nothing: every pin is an input. A program starts at once, with no wait for a bootloader
 
-The Nano (ATmega328P on avr8js) is what Anu's Arduino Uno and Nano run on (`packages/sim/src/devices.ts`). Its 5V and
-3.3 V pins, VIN and the USB cable are parts of ours round it: the engine's `LD1117V33` and `L7805` and a supply.
+The 5V and 3.3 V pins of the boards, VIN and the USB cable are parts of ours round them (`packages/sim/src/boards`):
+the engine's `LD1117V33`, `L7805`, `RT6150B-33`, Schottky diodes and a supply.
 
 ### Added
 
+- the Zener diodes 1N4728A (3.3 V) and 1N4742A (12 V), with `zenerAmps` and `zenerOhms` on `DiodeDef`, and the MOSFETs 2N7000
+  and IRF520
 - `inductor`, `IRF9540` (P-channel MOSFET), 74HC00, 74HC04, 74HC08, 74HC32 and 74HC86
+- the 74HC twins of 02, 10, 11, 27, 74, 125, 138, 139, 157, 161, 193, 245 and 273 (`HC_TWINS` in `sim/chips.ts`), and the
+  74HC14, whose thresholds are a share of its supply (`schmitt.share`)
+- the Schottky diodes 1N5817 and 1N5819, and the `RT6150B-33` regulator of a Pico (`sim/modules/power.ts`)
+- the ATmega2560 of an Arduino Mega. `sim/avr-chips.ts` has what differs between it and the ATmega328P, from their
+  datasheets; `sim/arduino.ts` is the chip model of both boards, and `sim/nano.ts` and `sim/mega.ts` are their pins.
+  `avr.ts` takes the chip and has as many serial ports as it does; `avr-jit.ts` knows its longer addresses;
+  `avr-timer.ts` does the third output of a timer, which avr8js leaves out. Its differential analog inputs are missing
+- `takeSerial()`, `flash()` and `fault` for the Pico and the ESP32: a program that crashes keeps its pins, and `fault`
+  says why in plain words. With `compile` false an ESP32 runs without translating
+- `sim/modules/sounders.ts`: the passive buzzer and a small loudspeaker. They only say which tone they are driven with
+- `restarted` in the results: boards whose supply fell so low that they started again
 - `pinAmps()`: the current into every pin of every part
 - supplies with a current limit that are part of the circuit (`supplies` in the document, `given()`). They replace the
   engine's own limit, which went wrong with a coil straight across a supply
@@ -41,7 +57,8 @@ The Nano (ATmega328P on avr8js) is what Anu's Arduino Uno and Nano run on (`pack
   100 LEDs
 - `index.js` also gives out `parseFirmwareHex` and `encodeBytes`, to turn a compiled program (Intel HEX) into what
   `firmware` in a part takes. `index.d.ts` has `firmware`, `mcus`, `nextEventTime()`, `restart()` and `type()`, which
-  the engine had all along
+  the engine had all along. So are `modules`, `lcds`, `segments`, `setWallClock()`, `makePico()`, `makeEsp32()`, the second
+  argument of `update()` (the keys held down) and the classes of the modules that our code reads
 - a watcher for a board's program, for the debugger (`ProgramWatch` in `sim/chips.ts`, `watch(id, watch)` and
   `rouse(id)` in `Simulator`, also in `index.d.ts`). It marks instructions; before a marked one runs it is asked
   whether the program stops there (`run()` and `stopped()` in `sim/avr.ts`). The translated code ends at every
@@ -74,6 +91,20 @@ The Nano (ATmega328P on avr8js) is what Anu's Arduino Uno and Nano run on (`pack
   (`keepListed()` in `sim/simulator.ts`).
 - A program that prints without a pause at 115200 baud took 3 times real time. The bits of its fast serial port are no
   longer put on the TX pin one by one when nothing is on that pin and nobody looks at it (`sendSerial()` in `sim/avr.ts`).
+- A write to a register of a peripheral with STS took one cycle in translated code, not two (`nine()` in
+  `sim/avr-jit.ts`), so a program ran a little too fast.
+- The I2C, the SPI and the serial ports 1 and 2 of an ESP32 work on wires. A reset of the chip in `esp32.wasm` takes them
+  off the pins for good, and it is powered twice at the start. A reset now makes a new chip with the flash of the old one
+  (`BoardCore.restarted()` in `sim/board/core.ts`). The limit: after any reset `machine.reset_cause()` says it was the
+  power (1), and what was kept in RTC memory is gone.
+- A regulator whose output is shorted or pulled under its GND, on an input that gives less than it could take (the
+  3.3 V pin of a board on USB), started and stopped for ever and took 100 times real time (`rests` and `gives` in
+  `sim/modules/power.ts`). It also says that it is shorted, or backwards.
+- An Arduino goes off at 2.7 V and not at 4 V (`supply` of `AVR` in `sim/chips.ts`): that is where its fuses put the
+  brown-out reset. One servo that starts on USB, which pulls its 5 V down to 3.6 V for about 2 ms, made it start again.
+  After such a reset it now waits 66 ms, as the fuses say (`START_UP` in `sim/arduino.ts`).
+- The IRF520 has the resistance its datasheet gives at 10 V and 5.5 A (0.27 Ω).
+- The TL072 works from 4.5 V and stands 42 V, as TI's SLOS080W (sections 5.1 and 5.3) says for its DIP-8 package.
 - A program also runs where the page's rules forbid code made from text (`make()` in `sim/avr-jit.ts`): an
   instruction at a time, slower, with the same results.
 

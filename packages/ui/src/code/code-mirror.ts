@@ -6,7 +6,9 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { cpp, cppLanguage } from '@codemirror/lang-cpp';
-import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
+import { python } from '@codemirror/legacy-modes/mode/python';
+import { rust } from '@codemirror/legacy-modes/mode/rust';
 import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { Annotation, EditorState, RangeSetBuilder, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state';
@@ -14,6 +16,8 @@ import { Decoration, drawSelection, EditorView, gutter, GutterMarker, highlightA
 import { tags as t } from '@lezer/highlight';
 import type { BuildIssue } from '@anu/contract';
 import { ARDUINO_WORDS } from './arduino-words.ts';
+import { assembly } from './assembly.ts';
+import { PYTHON_WORDS } from './python-words.ts';
 
 export interface CodeEditor {
   /** The file that is shown, or undefined before the first. */
@@ -189,14 +193,25 @@ const highlight = HighlightStyle.define([
   { tag: t.invalid, color: colour('danger'), textDecoration: 'underline wavy' },
 ]);
 
-const words: readonly Completion[] = ARDUINO_WORDS.map(([label, detail, type]) => ({ label, detail, type }));
-
-/** The Arduino names, also those with a dot in them such as `Serial.println`. */
-function arduinoNames(context: CompletionContext): CompletionResult | null {
-  const word = context.matchBefore(/[A-Za-z_][\w.]*/);
-  if (!word || (word.from === word.to && !context.explicit)) return null;
-  return { from: word.from, options: [...words], validFor: /^[\w.]*$/ };
+/** Offers a list of names while one is typed, also those with a dot in them such as `Serial.println`. */
+function namesFrom(list: readonly (readonly [string, string, string])[]): (context: CompletionContext) => CompletionResult | null {
+  const options: Completion[] = list.map(([label, detail, type]) => ({ label, detail, type }));
+  return (context) => {
+    const word = context.matchBefore(/[A-Za-z_][\w.]*/);
+    if (!word || (word.from === word.to && !context.explicit)) return null;
+    return { from: word.from, options, validFor: /^[\w.]*$/ };
+  };
 }
+
+const [assemblyLanguage, pythonLanguage, rustLanguage] = [StreamLanguage.define(assembly), StreamLanguage.define(python), StreamLanguage.define(rust)];
+const KINDS = {
+  cpp: [cpp(), cppLanguage.data.of({ autocomplete: namesFrom(ARDUINO_WORDS) }), indentUnit.of('  ')],
+  assembly: [assemblyLanguage, indentUnit.of('  ')],
+  python: [pythonLanguage, pythonLanguage.data.of({ autocomplete: namesFrom(PYTHON_WORDS) }), indentUnit.of('    ')],
+  rust: [rustLanguage, indentUnit.of('    ')],
+} as const satisfies Readonly<Record<string, Extension>>;
+/** The language of a file, by the end of its name. */
+const kindOf = (name: string): keyof typeof KINDS => (name.endsWith('.S') ? 'assembly' : name.endsWith('.py') ? 'python' : name.endsWith('.rs') ? 'rust' : 'cpp');
 
 /** CodeMirror's own words for its search bar, in ours. */
 const PHRASES = {
@@ -245,7 +260,6 @@ export function codeEditor(parent: HTMLElement, needs: EditorNeeds): CodeEditor 
     history(),
     drawSelection(),
     indentOnInput(),
-    indentUnit.of('  '),
     EditorState.tabSize.of(2),
     bracketMatching(),
     closeBrackets(),
@@ -253,8 +267,6 @@ export function codeEditor(parent: HTMLElement, needs: EditorNeeds): CodeEditor 
     highlightActiveLine(),
     highlightSelectionMatches(),
     search({ top: true }),
-    cpp(),
-    cppLanguage.data.of({ autocomplete: arduinoNames }),
     syntaxHighlighting(highlight),
     theme,
     EditorState.phrases.of(PHRASES),
@@ -271,6 +283,7 @@ export function codeEditor(parent: HTMLElement, needs: EditorNeeds): CodeEditor 
       if (update.transactions.some((tr) => tr.docChanged && tr.annotation(fromOutside) !== true)) needs.change(shown, update.state.doc.toString());
     }),
   ];
+  const fresh = (name: string, doc: string): EditorState => EditorState.create({ doc, extensions: [extensions, KINDS[kindOf(name)]] });
   const view = new EditorView({ parent: root, root, state: EditorState.create({ extensions }) });
 
   const marksFor = (name: string, state: EditorState): Diagnostic[] =>
@@ -291,7 +304,7 @@ export function codeEditor(parent: HTMLElement, needs: EditorNeeds): CodeEditor 
     },
     open(name, text) {
       if (shown !== undefined) states.set(shown, view.state);
-      const state = states.get(name) ?? EditorState.create({ doc: text, extensions });
+      const state = states.get(name) ?? fresh(name, text);
       shown = name;
       states.set(name, state);
       view.setState(state);
@@ -311,8 +324,14 @@ export function codeEditor(parent: HTMLElement, needs: EditorNeeds): CodeEditor 
       const state = name === shown ? view.state : states.get(name);
       if (!state) return;
       states.delete(name);
-      states.set(to, state);
-      if (shown === name) shown = to;
+      // Another kind of file has other colours and other names to offer, so it begins anew.
+      if (kindOf(name) === kindOf(to)) states.set(to, state);
+      if (shown !== name) return;
+      shown = to;
+      if (states.has(to)) return;
+      const next = fresh(to, state.doc.toString());
+      states.set(to, next);
+      view.setState(next);
     },
     forget(name) {
       states.delete(name);

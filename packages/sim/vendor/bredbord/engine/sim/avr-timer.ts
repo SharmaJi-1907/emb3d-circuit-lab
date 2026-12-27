@@ -1,11 +1,12 @@
-// The ATmega328P's timers: avr8js's, woken only when a count matters. By itself it asks to be woken at every
+// The timers of an ATmega328P or ATmega2560: avr8js's, woken only when a count matters. By itself it asks to be woken at every
 // count, 250,000 times a second for the one behind millis(), and the processor can't run on past any of them.
 // Between a match, the top and the bottom nothing happens but counting, which it can catch up on whenever its
 // count is read.
 //
 // It also gets things avr8js (0.21.1) leaves out. Of the modes that count up: a timer whose top is 0 matches on
 // every count, which is how GRBL starts its steps; and one past its top goes on to the end of its range. And timer 1
-// notes when a pin changes (`capture`).
+// notes when a pin changes (`capture`). The third output that some timers of the ATmega2560 have gets its interrupt, and
+// in fast PWM starts again at the bottom like the other two.
 
 import { AVRTimer, type CPU } from 'avr8js';
 
@@ -24,29 +25,36 @@ interface Inside {
   countingUp: boolean;
   ocrA: number;
   ocrB: number;
+  ocrC: number;
+  readonly hasOCRC: boolean;
+  compC: number;
+  readonly OCFC: Parameters<CPU['clearInterrupt']>[0];
   divider: number;
   lastCycle: number;
   timerMode: number;
   timerUpdated(value: number, before: number): void;
+  updateCompPin(how: number, output: 'A' | 'B' | 'C', bottom?: boolean): void;
 }
 
 /** avr8js's numbers for the modes that count up and down. */
 const UP_AND_DOWN = [1, 4];
+const FAST_PWM = 3;
 
 /** How many counts on the next thing that matters is. */
 function ahead(t: Inside): number {
-  const { TOP, MAX, tcnt, ocrA, ocrB } = t;
+  const { TOP, MAX, tcnt } = t;
+  const matches = t.hasOCRC ? [t.ocrA, t.ocrB, t.ocrC] : [t.ocrA, t.ocrB];
   let far: number;
   if (UP_AND_DOWN.includes(t.timerMode)) {
     if (tcnt > TOP || !TOP) return 1;
     const way = t.countingUp ? 1 : -1;
     far = t.countingUp ? TOP - tcnt : tcnt;
-    for (const match of [ocrA, ocrB]) if ((match - tcnt) * way > 0) far = Math.min(far, (match - tcnt) * way);
+    for (const match of matches) if ((match - tcnt) * way > 0) far = Math.min(far, (match - tcnt) * way);
   } else {
     if (!TOP) return 1;
     // All the way round in one go would look like standing still.
     far = (tcnt > TOP ? MAX : TOP) + (tcnt ? 1 : 0) - tcnt;
-    for (const match of [ocrA, ocrB]) if (match > tcnt) far = Math.min(far, match - tcnt);
+    for (const match of matches) if (match > tcnt) far = Math.min(far, match - tcnt);
   }
   return Math.max(1, far);
 }
@@ -69,6 +77,13 @@ export interface AvrTimer {
 
 export function avrTimer(cpu: CPU, config: Config): AvrTimer {
   const t = new AVRTimer(cpu, config) as unknown as Inside;
+  if (t.hasOCRC) {
+    const updated = t.timerUpdated.bind(t);
+    t.timerUpdated = (value, before) => {
+      updated(value, before);
+      if (t.timerMode === FAST_PWM && before > value && t.compC) t.updateCompPin(t.compC, 'C', true);
+    };
+  }
   const step = t.count;
   let dealing = false;
   const plain: Inside['count'] = (...args) => {
@@ -99,6 +114,7 @@ export function avrTimer(cpu: CPU, config: Config): AvrTimer {
   // What sets where it's going: it catches up first, by the old settings, and is woken by the new ones.
   const registers = [config.OCRA, config.OCRB, config.TCCRA, config.TCCRB, config.TCNT];
   if (config.ICR) registers.push(config.ICR);
+  if (config.OCRC) registers.push(config.OCRC);
   for (const register of registers) {
     const hook = cpu.writeHooks[register];
     cpu.writeHooks[register] = (...args) => {
@@ -123,12 +139,14 @@ export function avrTimer(cpu: CPU, config: Config): AvrTimer {
     flags(cleared, was, at, mask);
     data[config.TIFR] = was & ~cleared;
     if (config.ICR && cleared & CAUGHT) cpu.clearInterrupt(caught);
+    if (t.hasOCRC && cleared & t.OCFC.flagMask) cpu.clearInterrupt(t.OCFC);
     return true;
   };
   if (config.ICR) {
     const enable = cpu.writeHooks[config.TIMSK];
     cpu.writeHooks[config.TIMSK] = (value, ...rest) => {
       cpu.updateInterruptEnable(caught, value);
+      if (t.hasOCRC) cpu.updateInterruptEnable(t.OCFC, value);
       return enable(value, ...rest);
     };
   }

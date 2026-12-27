@@ -11,9 +11,15 @@ async function cutOff(page: Page): Promise<string[]> {
       if (!r.width || el.closest('.scroll')) continue;
       if (r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) wrong.push(`outside: ${name(el)}`);
     }
-    for (const el of document.querySelectorAll('.top, .tool-row, .run-bar, .library, .inspector > .scroll, .scope, .scope > .panel-head, .scope-body, .channel, .channel-head, .figures, .warnings, .pins, .code-tools, .file-row, .results, .serial, .serial > .panel-head, .serial-in, .plot'))
+    for (const el of document.querySelectorAll('.top, .status, .tool-row, .run-bar, .library, .chip-row, .drawer-tabs, .inspector > .scroll, .card-tabs, .scope, .scope > .panel-head, .scope-body, .channel, .channel-head, .figures, .warnings, .pins, .code-tools, .file-row, .results, .serial, .serial > .panel-head, .serial-in, .plot'))
       if (el.scrollWidth > el.clientWidth + 1) wrong.push(`too wide: ${name(el)} ${el.scrollWidth} > ${el.clientWidth}`);
     for (const el of document.querySelectorAll('.scope, .scope-body, .channel')) if (el.scrollHeight > el.clientHeight + 1) wrong.push(`too tall: ${name(el)}`);
+    // The card floats over the drawing, and never out of it.
+    const [card, around] = [document.querySelector('.inspector'), document.querySelector('.views')];
+    if (card?.checkVisibility() && around) {
+      const [c, v] = [card.getBoundingClientRect(), around.getBoundingClientRect()];
+      if (c.left < v.left || c.top < v.top || c.right > v.right + 0.5 || c.bottom > v.bottom + 0.5) wrong.push('the card leaves the drawing');
+    }
     return wrong;
   });
 }

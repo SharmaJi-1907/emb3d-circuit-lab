@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { BuildResult, CodeEvent } from '@anu/contract';
@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CODE_CALLS } from '../src/bridge.ts';
 import { cleaned, cleanedEvent, codeCalls, sketchOf } from '../src/code.ts';
 import { Trust } from '../src/trust.ts';
+import { plug, unplug } from '../../../packages/devices/test/bench.ts';
 
 let b: Bench;
 let devices: Devices;
@@ -17,6 +18,8 @@ let calls: ReturnType<typeof codeCalls>;
 /** What the user answers to "do you trust it?", and what they were asked. */
 let answer: boolean;
 let asked: string[];
+/** What happens while the question whether a board may be erased stands there. */
+let meanwhile: () => Promise<unknown>;
 const BLINK = { 'sketch.ino': 'void setup() {}\nvoid loop() {}\n' };
 const GOOD = { compile: { out: { success: true, builder_result: {} }, hex: ':00000001FF\n' } };
 const started = async (word: string): Promise<number> => (await b.calls()).filter((call) => call.args.includes(word)).length;
@@ -26,10 +29,11 @@ beforeEach(async () => {
   const system = { sys: join(b.home, 'sys'), dev: join(b.home, 'dev'), rules: join(b.home, 'rules.d') };
   await mkdir(join(system.sys, 'class', 'tty'), { recursive: true });
   await mkdir(system.dev);
-  devices = new Devices({ tools: b.tools, tell: () => {}, system, platform: 'linux' });
+  devices = new Devices({ tools: b.tools, tell: () => {}, system, platform: 'linux', roots: async () => [] });
   trust = new Trust(join(b.home, 'trusted.json'));
   answer = false;
   asked = [];
+  meanwhile = async () => {};
   calls = codeCalls({
     tools: b.tools,
     devices,
@@ -37,6 +41,11 @@ beforeEach(async () => {
     hide: hider(b.tools.cli.folders),
     askTrust: async (folder) => {
       asked.push(folder);
+      return answer;
+    },
+    askErase: async (firmware, place) => {
+      asked.push(`${firmware.name} on ${place}`);
+      await meanwhile();
       return answer;
     },
   });
@@ -48,6 +57,45 @@ afterEach(async () => {
 
 it('answers every call the bridge can make, and no other', () => {
   expect(Object.keys(calls).sort()).toEqual([...CODE_CALLS].sort());
+});
+
+describe('the question before firmware is written to a board', () => {
+  const system = () => ({ sys: join(b.home, 'sys'), dev: join(b.home, 'dev'), rules: join(b.home, 'rules.d') });
+  let wrote: string[];
+  beforeEach(async () => {
+    wrote = [];
+    devices.installFirmware = async (id, port) => (wrote.push(`${id} ${port}`), { ok: true });
+    await plug(system(), '1-1', '10c4', 'ea60', 'ttyUSB0', 'USB to UART');
+  });
+
+  it('is asked by the main process each time, with the board and the port, and without a yes nothing is written', async () => {
+    expect(await calls.installFirmware!('ESP32_GENERIC', 'ttyUSB0')).toEqual({ ok: false, text: 'Nothing was written. The board is as it was.' });
+    expect(wrote).toEqual([]);
+    answer = true;
+    expect(await calls.installFirmware!('ESP32_GENERIC', 'ttyUSB0')).toEqual({ ok: true });
+    expect(await calls.installFirmware!('ESP32_GENERIC', 'ttyUSB0')).toEqual({ ok: true });
+    expect(wrote).toEqual(['ESP32_GENERIC ttyUSB0', 'ESP32_GENERIC ttyUSB0']);
+    expect(asked).toHaveLength(3);
+    for (const question of asked) expect(question).toMatch(/^ESP32 on .*\(ttyUSB0\)$/);
+  });
+
+  it('is not asked for a firmware or a board that is not there', async () => {
+    answer = true;
+    expect(await calls.installFirmware!('ESP32_GENERIC', 'ttyUSB1')).toMatchObject({ ok: false });
+    expect(await calls.installFirmware!('NOTHING', 'ttyUSB0')).toMatchObject({ ok: false });
+    expect([asked, wrote]).toEqual([[], []]);
+  });
+
+  it('counts for the board it was asked about only, and stands there once', async () => {
+    answer = true;
+    meanwhile = async () => {
+      expect(await calls.installFirmware!('ESP32_GENERIC', 'ttyUSB0')).toMatchObject({ ok: false, text: expect.stringContaining('already asked') });
+      await unplug(system(), '1-1', 'ttyUSB0');
+    };
+    expect(await calls.installFirmware!('ESP32_GENERIC', 'ttyUSB0')).toMatchObject({ ok: false, text: expect.stringContaining('not there') });
+    expect(asked).toHaveLength(1);
+    expect(wrote).toEqual([]);
+  });
 });
 
 describe('the question before the first build of somebody else’s project', () => {
@@ -80,12 +128,33 @@ describe('the question before the first build of somebody else’s project', () 
     expect(asked).toEqual(['Downloaded']);
   });
 
+  it('is asked before a Python program goes to a real board too: a board can be a keyboard', async () => {
+    await mkdir(join(b.home, 'Downloaded'));
+    await trust.opened({ folder: join(b.home, 'Downloaded'), id: 'Downloaded' });
+    for (const call of [calls.runPython!, calls.savePython!]) expect(await call({ 'main.py': '' }, 'ttyACM0')).toEqual({ ok: false, text: 'Not sent. Anu puts this project on a board only after you say that you trust it.' });
+    expect(asked).toEqual(['Downloaded', 'Downloaded']);
+    answer = true;
+    // Now it is only the board that is missing.
+    expect(await calls.runPython!({ 'main.py': '' }, 'ttyACM0')).not.toMatchObject({ text: expect.stringContaining('trust') });
+    expect(await calls.savePython!({ 'main.py': '' }, 'ttyACM0')).not.toMatchObject({ text: expect.stringContaining('trust') });
+    expect(asked).toHaveLength(3);
+  });
+
   it('is not asked for something that cannot be built anyway', async () => {
     await mkdir(join(b.home, 'Downloaded'));
     await trust.opened({ folder: join(b.home, 'Downloaded'), id: 'Downloaded' });
     expect(await calls.build!({ '../x.ino': '' }, 'arduino:avr:uno')).toMatchObject({ ok: false, reason: 'failed' });
     expect(asked).toEqual([]);
   });
+});
+
+it('hands over the file for a Pico as the bytes it is', async () => {
+  const uf2 = join(b.home, 'build', 'out', 'sketch.ino.uf2');
+  await b.plan({ compile: { ...GOOD.compile, write: { '../build/out/sketch.ino.uf2': 'UF2 with a path inside: ' + b.home } } });
+  const result = (await calls.build!(BLINK, 'arduino:mbed_rp2040:pico')) as BuildResult;
+  expect(result).toMatchObject({ ok: true, hex: null });
+  expect(result.ok && result.uf2).toBeInstanceOf(Uint8Array);
+  expect(Buffer.from((result.ok && result.uf2) || []).equals(await readFile(uf2))).toBe(true);
 });
 
 describe('what the window sends is checked', () => {
@@ -110,8 +179,9 @@ describe('what the window sends is checked', () => {
     await b.plan({ compile: { ...GOOD.compile, elf: join(DEBUG_SAMPLE, 'debug.elf') } });
     const forDebug = async (): Promise<number> => (await b.calls()).filter((call) => call.args.includes('--build-property')).length;
     for (const options of [undefined, null, true, 'debug', 1, [], [{ debug: true }], { debug: 'true' }, { debug: 1 }, { Debug: true }]) {
-      expect(await calls.build!(BLINK, 'arduino:avr:uno', options)).toMatchObject({ ok: true, hex: ':00000001FF\n' });
-      expect(await calls.build!(BLINK, 'arduino:avr:uno', options)).not.toHaveProperty('debug');
+      const built = await calls.build!(BLINK, 'arduino:avr:uno', options);
+      expect(built).toMatchObject({ ok: true, hex: ':00000001FF\n' });
+      expect(built).not.toHaveProperty('debug');
     }
     expect(await forDebug()).toBe(0);
     const result = (await calls.build!(BLINK, 'arduino:avr:uno', { debug: true, board: '--help' })) as BuildResult;
@@ -138,6 +208,13 @@ describe('what the window sends is checked', () => {
       if (bad !== '7' && bad !== 7) expect(await calls.installLibrary!(bad)).toMatchObject({ ok: false });
       expect(await calls.removeLibrary!(bad)).toMatchObject({ ok: false });
       expect(await calls.upload!(bad, 'arduino:avr:uno', 'ttyUSB0')).toMatchObject({ ok: false });
+      expect(await calls.installFirmware!(bad, 'ttyUSB0')).toMatchObject({ ok: false });
+      expect(await calls.installFirmware!('ESP32_GENERIC', bad)).toMatchObject({ ok: false });
+      for (const call of [calls.runPython!, calls.savePython!]) {
+        expect(await call(bad, 'ttyUSB0')).toMatchObject({ ok: false });
+        expect(await call({ 'main.py': '' }, bad)).toMatchObject({ ok: false });
+        expect(await call({ 'main.py': '', '../boot.py': '' }, 'ttyUSB0')).toMatchObject({ ok: false });
+      }
       expect(await calls.upload!('program', bad, 'ttyUSB0')).toMatchObject({ ok: false });
       expect(await calls.upload!('program', 'arduino:avr:uno', bad)).toMatchObject({ ok: false });
       expect(await calls.openSerial!(bad, 9600)).toMatchObject({ ok: false });

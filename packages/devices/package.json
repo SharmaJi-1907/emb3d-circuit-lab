@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "@anu/build": "0.1.0",
-    "@anu/contract": "0.1.0"
+    "@anu/contract": "0.1.0",
+    "@anu/document": "0.1.0",
+    "esptool-js": "0.8.0"
   },
   "scripts": {
     "typecheck": "tsc -p ."

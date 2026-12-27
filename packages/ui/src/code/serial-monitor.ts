@@ -16,6 +16,8 @@ export interface SerialNeeds {
   /** Sends text to the program of the virtual board. */
   type(part: string, text: string): void;
   say(text: string): void;
+  /** The board speaks Python: it takes a line only with a carriage return after it. */
+  python(): boolean;
 }
 
 const VIRTUAL = 'virtual';
@@ -23,6 +25,8 @@ const SPEEDS = [300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400
 const ENDINGS: readonly (readonly [value: string, name: string])[] = [['\n', 'New line'], ['\r\n', 'Both (CR and LF)'], ['\r', 'Carriage return'], ['', 'No line ending']];
 /** The text is shown again this often at most. Faster cannot be read, and costs time. */
 const EVERY = 100;
+/** Two thousand long lines take long to lay out. At least this many times as long is left to the rest of the window. */
+const REST = 5;
 
 const count = (n: number, one: string): string => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
 
@@ -51,6 +55,7 @@ export class SerialMonitor {
   /** What the screen shows: the log's and the plot's version. */
   private drawn = '';
   private lastDrawn = 0;
+  private every = EVERY;
   private late: ReturnType<typeof setTimeout> | undefined;
   private linesAtPause = 0;
   private trouble = '';
@@ -116,7 +121,8 @@ export class SerialMonitor {
   }
 
   setPorts(ports: readonly Port[]): void {
-    this.ports = ports;
+    // A board that waits as a drive says nothing.
+    this.ports = ports.filter((p) => !p.drive);
     this.fill();
   }
 
@@ -139,6 +145,20 @@ export class SerialMonitor {
     return () => void this.listenTo(port);
   }
 
+  /** Shows a port that is being opened by something else: a Python program that starts on a real board. */
+  follow(port: string): void {
+    this.trouble = '';
+    this.source = port;
+    this.clear();
+    this.fill();
+  }
+
+  /** Listens to the virtual board again, without closing a port: it is closed already. */
+  leave(): void {
+    this.source = VIRTUAL;
+    this.refresh();
+  }
+
   private take(text: string): void {
     this.log.add(text);
     this.changed(false);
@@ -149,6 +169,7 @@ export class SerialMonitor {
     this.from.replaceChildren(h('option', { value: VIRTUAL }, board ? `Virtual board ${board.label}` : 'Virtual board'), ...this.ports.map((p) => h('option', { value: p.id }, p.name)));
     if (this.source !== VIRTUAL && !this.ports.some((p) => p.id === this.source)) this.source = VIRTUAL;
     this.from.value = this.source;
+    attr(this.ending, 'hidden', this.needs.python());
     // The virtual board hears at any speed.
     this.speed.disabled = this.source === VIRTUAL;
     attr(this.speed, 'title', this.source === VIRTUAL ? 'The virtual board works at any speed' : null);
@@ -174,7 +195,7 @@ export class SerialMonitor {
   }
 
   private send(): void {
-    const text = this.input.value + this.ending.value;
+    const text = this.input.value + (this.needs.python() ? '\r' : this.ending.value);
     if (!text) return;
     const board = this.needs.virtual();
     if (this.source !== VIRTUAL) void this.needs.code.writeSerial(text).catch(() => {});
@@ -209,7 +230,7 @@ export class SerialMonitor {
 
   /** Asks for the screen to be brought up to date: at once when the user did something, else no faster than can be read. */
   private changed(now: boolean): void {
-    const wait = now ? 0 : this.lastDrawn + EVERY - performance.now();
+    const wait = now ? 0 : this.lastDrawn + this.every - performance.now();
     if (wait > 0) {
       this.late ??= setTimeout(() => {
         this.late = undefined;
@@ -229,7 +250,7 @@ export class SerialMonitor {
     setText(this.note, this.trouble || (this.paused ? `Paused. ${count(Math.max(0, waiting), 'new line')} waiting.` : log.dropped ? `Showing the last ${MOST_LINES.toLocaleString('en')} lines.` : ''));
     attr(this.note, 'data-look', this.trouble ? 'bad' : null);
     const nothing = log.count === 0 && log.text === '';
-    setText(this.empty, nothing ? (this.needs.virtual() || this.source !== VIRTUAL ? 'Nothing printed yet. Serial.println("Hello"); in a sketch shows up here.' : 'Nothing to listen to yet. Run a sketch, or choose the port of a real board.') : '');
+    setText(this.empty, nothing ? (this.needs.virtual() || this.source !== VIRTUAL ? `Nothing printed yet. ${this.needs.python() ? 'print("Hello") in a program' : 'Serial.println("Hello"); in a sketch'} shows up here.` : 'Nothing to listen to yet. Run a sketch, or choose the port of a real board.') : '');
     attr(this.empty, 'hidden', !nothing || this.plotting);
     const mark = `${log.version} ${plot.version} ${this.plotting}`;
     if (this.paused && this.drawn !== '') return;
@@ -237,9 +258,12 @@ export class SerialMonitor {
     else if (mark !== this.drawn) {
       // Stays at the newest line, unless the user has scrolled up to read.
       const { out } = this;
+      const began = performance.now();
       const atEnd = out.scrollHeight - out.scrollTop - out.clientHeight < 24;
       setText(out, log.text);
       if (atEnd) out.scrollTop = out.scrollHeight;
+      this.lastDrawn = performance.now();
+      this.every = Math.max(EVERY, (this.lastDrawn - began) * REST);
     }
     this.drawn = mark;
   };

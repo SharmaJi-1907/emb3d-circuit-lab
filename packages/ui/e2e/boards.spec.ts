@@ -1,35 +1,15 @@
-// The 3D Boards screen. What the 3D picture shows is read from what the model says about itself
-// (the `data-` values of its canvas), never from the colour of dots.
-import { expect as quickExpect, test as base, type Locator, type Page } from '@playwright/test';
-import { Lab } from './lab.ts';
+// The Library screen: boards, chips and parts in 3D, with their pins and data sheets.
+// What the 3D picture shows is read from what the model says about itself (the `data-` values of its canvas), never from the colour of dots.
+import type { Locator, Page } from '@playwright/test';
+import { BOARDS } from '@anu/boards';
+import { expect as quickExpect, test } from './lab.ts';
 
 // The tests draw 3D without a graphics card, which is slow, and slower still when other tests run beside them.
 const expect = quickExpect.configure({ timeout: 15_000 });
-base.describe.configure({ timeout: 90_000 });
+test.describe.configure({ timeout: 90_000 });
 
-/**
- * Chrome says this about every 3D canvas when the computer has no graphics card, also about an empty one.
- * It comes from Chrome and not from Anu, so it is the one warning that is let through.
- */
-const CHROME_OWN = /GPU stall due to ReadPixels/;
-
-// Without this, Chrome on a computer without a graphics card may refuse 3D altogether.
-base.use({ launchOptions: { args: ['--enable-unsafe-swiftshader'] } });
-
-/** As `test` of lab.ts: every test fails when the window reports an error or a warning. */
-const test = base.extend<{ lab: Lab }>({
-  lab: async ({ page }, use) => {
-    const errors: string[] = [];
-    page.on('console', (m) => {
-      if ((m.type() === 'error' || m.type() === 'warning') && !CHROME_OWN.test(m.text())) errors.push(m.text());
-    });
-    page.on('pageerror', (e) => errors.push(String(e.stack ?? e)));
-    const lab = new Lab(page);
-    await lab.open();
-    await use(lab);
-    expect(errors).toEqual([]);
-  },
-});
+/** Of the boards that run no programs in Anu, the one with the longest name. */
+const INFORMATION = BOARDS.filter((b) => b.virtual === 'information').reduce((a, b) => (b.name.length > a.name.length ? b : a));
 
 const stage = (page: Page): Locator => page.locator('.board-stage');
 const model = (page: Page): Locator => page.locator('.board-canvas');
@@ -37,12 +17,17 @@ const row = (page: Page, pin: string): Locator => page.locator(`.board-table tr[
 const rows = (page: Page): Locator => page.locator('.board-table tr[data-pin]');
 const details = (page: Page): Locator => page.locator('.board-info');
 const filter = (page: Page, id: string): Locator => page.locator(`.board-filter[data-filter="${id}"]`);
-const reading = (page: Page, name: string): Locator => page.locator(`.board-info [data-reading="${name}"]`);
+const reading = (page: Page, name: string): Locator => page.locator(`.board-info [data-reading="${name}"]:visible`);
+/** What is said about the picked pin, under the table. */
+const card = (page: Page): Locator => page.locator('.board-pin-card');
+const tab = (page: Page, name: string): Locator => details(page).getByRole('tab', { name, exact: true });
+const inList = (page: Page, id: string): Locator => page.locator(`.item[data-item="${id}"]`);
 
-async function openBoards(page: Page, view: '3d' | 'flat' = '3d'): Promise<void> {
-  await page.locator('.screens').getByRole('button', { name: '3D Boards', exact: true }).click();
+async function openBoards(page: Page, view: '3d' | 'flat' = '3d', sheet = 'Pins'): Promise<void> {
+  await page.locator('.screens').getByRole('button', { name: 'Library', exact: true }).click();
   await expect(stage(page)).toHaveAttribute('data-view', view);
   if (view === '3d') await expect(model(page)).toHaveAttribute('data-drawn', /\d/);
+  await tab(page, sheet).click();
 }
 
 /** Where the camera is: degrees round the board, degrees down from straight above, and how far away in mm. */
@@ -75,15 +60,15 @@ function cutOff(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const wrong: string[] = [];
     const name = (el: Element): string => `${el.tagName}.${el.getAttribute('class')} ${el.textContent?.slice(0, 30)}`;
-    for (const el of document.querySelectorAll('.boards button, .boards input, .boards select, .boards h2, .board-canvas, .board-flat, .board-note, .board-why, .board-keys')) {
+    for (const el of document.querySelectorAll('.boards button, .boards input, .boards h2, .board-canvas, .board-flat, .board-note, .board-why, .board-keys')) {
       const r = el.getBoundingClientRect();
       if (!r.width || el.closest('.scroll')) continue;
       if (r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) wrong.push(`outside: ${name(el)}`);
     }
-    for (const el of document.querySelectorAll('.board-bar, .board-pins, .board-filters, .board-pins > .scroll, .board-info > .scroll, .board-stage'))
+    for (const el of document.querySelectorAll('.board-bar, .library-list, .library-list > .scroll, .item-sections, .board-head, .sheet-tabs, .board-pins, .board-filters, .board-pins > .scroll, .board-pin-card, .sheet-body > .scroll, .board-stage'))
       if (el.scrollWidth > el.clientWidth + 1) wrong.push(`too wide: ${name(el)} ${el.scrollWidth} > ${el.clientWidth}`);
-    // The picture keeps room to be looked at.
-    const picture = document.querySelector('.board-canvas, .board-flat')?.getBoundingClientRect();
+    // The picture that is shown, in 3D or flat, keeps room to be looked at.
+    const picture = [...document.querySelectorAll('.board-canvas, .board-flat')].map((el) => el.getBoundingClientRect()).find((r) => r.width > 0);
     if (!picture || picture.width < 300 || picture.height < 300) wrong.push(`the picture is small: ${picture?.width} × ${picture?.height}`);
     return wrong;
   });
@@ -120,26 +105,36 @@ function lowContrast(page: Page): Promise<string[]> {
   });
 }
 
-test('the screen opens on the Arduino Uno, in 3D, with all its pins in the table', async ({ lab, page }) => {
+test('the Library opens on the Arduino Uno, in 3D, with its data sheet and all its pins', async ({ lab, page }) => {
   await lab.counts(0, 0);
   // Three.js is only fetched when the screen is opened.
   const fetched: string[] = [];
   page.on('request', (r) => fetched.push(r.url()));
-  await openBoards(page);
+  await openBoards(page, '3d', 'About');
   expect(fetched.some((url) => /view3d/.test(url))).toBe(true);
   await expect(model(page)).toHaveAttribute('data-board', 'uno');
   expect(Number(await model(page).getAttribute('data-pieces'))).toBeGreaterThan(100);
   await expect(page.getByRole('application', { name: '3D model of the Arduino Uno R3' })).toBeVisible();
-  await expect(page.locator('#board-choice option')).toHaveText(['Arduino Uno R3', 'Arduino Nano', 'ESP32 DevKit V1 (30 pins)']);
+  await expect(inList(page, 'uno')).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.item[aria-current=true]')).toHaveCount(1);
+  for (const [group, id] of [['Arduino', 'nano'], ['ESP', 'esp32-devkit-v1'], ['Logic chips', '74hc08'], ['Basic parts', 'resistor']] as const)
+    await expect(page.locator('.library-list').getByRole('region', { name: group, exact: true }).locator(`[data-item="${id}"]`)).toHaveCount(1);
   await expect(page.locator('.board-badge')).toHaveText('Runs programs');
   await expect(page.locator('.board-note')).toBeHidden();
-  await expect(rows(page)).toHaveCount(32);
-  await expect(page.locator('.board-count')).toHaveText('32 pins');
   // Nothing is picked yet: the details tell about the whole board, with what is only estimated.
   await expect(details(page).locator('h2')).toHaveText('Arduino Uno R3');
   await expect(details(page)).toContainText('Programs run on this board inside Anu.');
+  await expect(details(page).locator('.board-languages')).toHaveText('It can be programmed in Arduino C++, C++, C or Assembly.');
   await expect(details(page).getByRole('heading', { name: 'Estimated, not measured' })).toBeVisible();
+  // What people ask for first stands at the top.
+  await expect(details(page).locator('.key-facts')).toContainText('20 mA at most');
+  await tab(page, 'Sources').click();
   await expect(details(page).locator('.board-sources li').first()).toContainText(/\w/);
+  await expect(details(page).locator('.board-url').first()).toBeVisible();
+  await tab(page, 'Pins').click();
+  await expect(rows(page)).toHaveCount(32);
+  await expect(page.locator('.board-count')).toHaveText('32 pins');
+  await expect(card(page)).toBeHidden();
   await expect(model(page)).toHaveAttribute('data-marked-at', '');
 });
 
@@ -149,7 +144,7 @@ test('the table, the details and the model always show the same pin', async ({ l
   await row(page, 'd13').getByRole('button').click();
   await expect(row(page, 'd13')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.board-table tr[aria-selected=true]')).toHaveCount(1);
-  await expect(details(page).locator('h2')).toHaveText('13');
+  await expect(card(page).locator('h3').first()).toHaveText('13');
   await expect(details(page)).toContainText('On the chip it is PB5.');
   await expect(details(page)).toContainText('20 mA at most');
   await expect(details(page).locator('.board-warning')).toContainText('L light');
@@ -159,7 +154,7 @@ test('the table, the details and the model always show the same pin', async ({ l
 
   // Another pin from the table: the mark on the model goes with it.
   await row(page, 'a0').getByRole('button').click();
-  await expect(details(page).locator('h2')).toHaveText('A0');
+  await expect(card(page).locator('h3').first()).toHaveText('A0');
   await expect(page.locator('.board-table tr[aria-selected=true]')).toHaveCount(1);
   expect(await markedAt(page)).not.toEqual(first);
 
@@ -170,7 +165,7 @@ test('the table, the details and the model always show the same pin', async ({ l
   const at = await markedAt(page);
   await page.keyboard.press('Escape');
   await expect(page.locator('.board-table tr[aria-selected=true]')).toHaveCount(0);
-  await expect(details(page).locator('h2')).toHaveText('Arduino Uno R3');
+  await expect(card(page)).toBeHidden();
   await expect(model(page)).toHaveAttribute('data-marked-at', '');
   await page.mouse.move(at.x, at.y);
   await expect(page.locator('.board-tip')).toContainText('13: digital');
@@ -179,7 +174,7 @@ test('the table, the details and the model always show the same pin', async ({ l
   await page.mouse.up();
   await expect(row(page, 'd13')).toHaveAttribute('aria-selected', 'true');
   await expect(row(page, 'd13').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
-  await expect(details(page).locator('h2')).toHaveText('13');
+  await expect(card(page).locator('h3').first()).toHaveText('13');
   expect(await markedAt(page)).toEqual(at);
   // The same click again lets the pin go.
   await page.mouse.down();
@@ -280,6 +275,12 @@ test('everything works from the keyboard alone', async ({ lab, page }) => {
   await expect(model(page)).toHaveAttribute('data-eye', /^90,90,/);
   await page.keyboard.press('u');
   await expect(model(page)).toHaveAttribute('data-eye', /^0,180,/);
+  // On the tabs of the data sheet, Home goes to the first tab. Everywhere else it shows the whole model.
+  await page.keyboard.press('Home');
+  await expect(tab(page, 'About')).toBeFocused();
+  await expect(model(page)).toHaveAttribute('data-eye', /^0,180,/);
+  await tab(page, 'Pins').click();
+  await model(page).focus();
   await page.keyboard.press('Home');
   await expect.poll(() => eye(page)).toEqual(start);
   await page.keyboard.press('+');
@@ -302,13 +303,26 @@ test('everything works from the keyboard alone', async ({ lab, page }) => {
   await expect(row(page, 'd1')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Shift+N');
   await expect(row(page, 'd0')).toHaveAttribute('aria-selected', 'true');
-  await expect(details(page).locator('h2')).toHaveText('RX 0');
+  await expect(card(page).locator('h3').first()).toHaveText('RX 0');
   await page.keyboard.press('Escape');
   await expect(page.locator('.board-table tr[aria-selected=true]')).toHaveCount(0);
 
-  // "/" goes to the search. Letters typed there are words, not views.
+  // "/" goes to the search of the Library, and Enter shows the first thing found.
   await page.keyboard.press('/');
-  await expect(page.locator('#board-search')).toBeFocused();
+  await expect(page.locator('#library-search')).toBeFocused();
+  await page.keyboard.type('nano');
+  await page.keyboard.press('Enter');
+  await expect(model(page)).toHaveAttribute('data-board', 'nano');
+  // The arrow keys go through what is found.
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('arduino uno');
+  await page.keyboard.press('ArrowDown');
+  await expect(inList(page, 'uno')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(model(page)).toHaveAttribute('data-board', 'uno');
+  await expect.poll(() => eye(page)).toEqual(start);
+  // Letters typed into a search are words, not views.
+  await page.locator('#board-search').focus();
   await page.keyboard.type('reset');
   await expect(rows(page).locator('button')).toHaveText(['RESET']);
   expect(await eye(page)).toEqual(start);
@@ -321,7 +335,7 @@ test('everything works from the keyboard alone', async ({ lab, page }) => {
   await page.keyboard.press('ArrowDown');
   await expect(row(page, 'd1').getByRole('button')).toBeFocused();
   await expect(row(page, 'd1')).toHaveAttribute('aria-selected', 'true');
-  await expect(details(page).locator('h2')).toHaveText('TX 1');
+  await expect(card(page).locator('h3').first()).toHaveText('TX 1');
   await page.keyboard.press('End');
   await expect(rows(page).last().getByRole('button')).toBeFocused();
   await expect(rows(page).last()).toHaveAttribute('aria-selected', 'true');
@@ -340,7 +354,7 @@ test('everything works from the keyboard alone', async ({ lab, page }) => {
 test('a screen reader finds everything in the table and the details', async ({ lab, page }) => {
   await lab.counts(0, 0);
   await openBoards(page);
-  const table = page.getByRole('table', { name: 'The pins of the board' });
+  const table = page.getByRole('table', { name: 'The pins' });
   await expect(table.getByRole('columnheader')).toHaveText(['Pin', 'Kind', 'Chip', 'Can do']);
   await expect(table.getByRole('rowheader')).toHaveCount(32);
   // What a pin is stands in words: its kind is never told by colour alone, and a warning has its text.
@@ -351,11 +365,20 @@ test('a screen reader finds everything in the table and the details', async ({ l
   await table.getByRole('button', { name: '~9', exact: true }).click();
   await expect(table.getByRole('button', { pressed: true })).toHaveText('~9');
   await expect(page.locator('[aria-live=polite]').first()).toContainText('~9: digital, chip pin PB1.');
-  await expect(details(page).getByRole('heading', { name: 'Can do' })).toBeVisible();
-  await expect(details(page).getByRole('heading', { name: 'Limits' })).toBeVisible();
-  await expect(details(page).getByRole('heading', { name: 'Where this comes from' })).toBeVisible();
+  await expect(card(page).getByRole('heading', { name: 'Can do' })).toBeVisible();
+  await expect(card(page).getByRole('heading', { name: 'Limits' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Show these pins' }).getByRole('button', { pressed: true })).toContainText('All');
-  await expect(page.getByRole('group', { name: 'Look at the board' }).getByRole('button')).toHaveCount(7);
+  await expect(page.getByRole('group', { name: 'Look at it' }).getByRole('button')).toHaveText(['Top', 'Front', 'Back', 'Side', 'Below', 'Names']);
+  // The names over the picture say what the table says already.
+  await expect(page.locator('.pin-labels')).toHaveAttribute('aria-hidden', 'true');
+  // The parts of the data sheet are tabs, and the arrow keys go through them.
+  await tab(page, 'Pins').press('ArrowRight');
+  await expect(details(page).getByRole('tab', { selected: true })).toBeFocused();
+  await expect(tab(page, 'Pins')).toHaveAttribute('aria-selected', 'false');
+  await expect(details(page).getByRole('tabpanel')).toHaveCount(1);
+  await page.keyboard.press('Home');
+  await expect(tab(page, 'About')).toBeFocused();
+  await expect(details(page).getByRole('tabpanel', { name: 'About' })).toBeVisible();
 });
 
 test('the model is drawn again only when something changes', async ({ lab, page }) => {
@@ -400,7 +423,7 @@ test('going from board to board lets go of what the last one needed', async ({ l
   await lab.counts(0, 0);
   await openBoards(page);
   const choose = async (board: string): Promise<string> => {
-    await page.locator('#board-choice').selectOption(board);
+    await inList(page, board).click();
     await expect(model(page)).toHaveAttribute('data-board', board);
     await page.keyboard.press('n');
     await markedAt(page);
@@ -425,7 +448,7 @@ test('going from board to board lets go of what the last one needed', async ({ l
   for (const board of ['nano', 'esp32-devkit-v1', 'uno']) light.push(await choose(board));
   expect(light).toEqual(first);
   // Each board has its own pins.
-  await page.locator('#board-choice').selectOption('nano');
+  await inList(page, 'nano').click();
   await expect(rows(page)).toHaveCount(30);
   await expect(row(page, 'a7')).toContainText('Analog');
   await expect(page.locator('.board-table tr[aria-selected=true]')).toHaveCount(0);
@@ -433,7 +456,7 @@ test('going from board to board lets go of what the last one needed', async ({ l
 
 test('the board is added to the circuit from here, and found there', async ({ lab, page }) => {
   await lab.counts(0, 0);
-  await openBoards(page);
+  await openBoards(page, '3d', 'About');
   await expect(details(page)).toContainText('The circuit has no Arduino Uno yet.');
   // "Show in the circuit" is only there once the board is.
   await expect(page.locator('[data-command="board-circuit"]:visible')).toHaveCount(0);
@@ -445,7 +468,7 @@ test('the board is added to the circuit from here, and found there', async ({ la
   await lab.command('board-circuit').click();
   await lab.counts(1, 0);
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('UNO1');
-  // One Undo takes it away again, and the 3D Boards screen knows.
+  // One Undo takes it away again, and the Library knows.
   await lab.command('undo').click();
   await lab.counts(0, 0);
   await openBoards(page);
@@ -463,7 +486,8 @@ test('a pin picked on the board has a ring round it in the circuit, until someth
   await lab.counts(1, 0);
   await expect.poll(ring).toBeGreaterThan(3);
   await page.screenshot({ path: `${process.env.ANU_SHOTS ?? 'test-results/shots'}/boards-pin-in-circuit.png` });
-  await lab.click([12, 12]);
+  // An empty place, on the side where no card floats over the page.
+  await lab.click([-10, 6]);
   await expect.poll(ring).toBe(0);
   // The board is deleted and brought back while its pin is still picked on the other screen.
   await lab.click([0, 0]);
@@ -496,7 +520,7 @@ test('with the board in the circuit, a pin shows its live voltage and current, a
   await lab.writeCode(BLINK);
   await page.keyboard.press('F5');
   await expect(page.locator('.results .running')).toContainText('Running on UNO1');
-  await openBoards(page);
+  await openBoards(page, '3d', 'About');
   await expect(model(page)).toHaveAttribute('data-board', 'uno');
   await expect(details(page).getByRole('heading', { name: 'Now, on UNO1 in the circuit' })).toBeVisible();
   await expect(reading(page, 'power')).toHaveText('On');
@@ -507,6 +531,7 @@ test('with the board in the circuit, a pin shows its live voltage and current, a
   await expect(model(page)).toHaveAttribute('data-lights', /d13=0\.00 power=1\.00/);
   await expect(reading(page, 'light')).toHaveText('Off');
 
+  await tab(page, 'Pins').click();
   // Pin 13 goes up and down, and says what it is joined to. Picking it picks the board in the circuit too.
   await row(page, 'd13').getByRole('button').click();
   await expect(reading(page, 'volts')).toHaveText(/\d (m|µ)?V$/);
@@ -526,7 +551,7 @@ test('with the board in the circuit, a pin shows its live voltage and current, a
 
   // Power off from here: the lights go dark and the numbers go away.
   await row(page, 'd13').getByRole('button').click();
-  await details(page).locator('[data-command=power]').click();
+  await details(page).locator('[data-command=power]:visible').click();
   await expect(reading(page, 'power')).toHaveText('Off');
   await expect(reading(page, 'volts')).toHaveText('—');
   await expect(model(page)).toHaveAttribute('data-lights', /^(\S+=0\.00 ?)+$/);
@@ -534,28 +559,119 @@ test('with the board in the circuit, a pin shows its live voltage and current, a
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('UNO1');
 });
 
-test('the ESP32 says clearly that programs do not run on it here', async ({ lab, page }) => {
+test('a board that runs no programs says so and says what it is good for, and what a pin usually drives is not called a limit', async ({ lab, page }) => {
+  await lab.counts(0, 0);
+  await openBoards(page, '3d', 'About');
+  const state = details(page).locator('.board-state');
+  // The micro:bit can only be looked at, and Anu has no pack to build programs for a real one.
+  await inList(page, 'microbit-v2').click();
+  await expect(model(page)).toHaveAttribute('data-board', 'microbit-v2');
+  await expect(page.locator('.board-badge')).toHaveText('Information only');
+  await expect(page.locator('.board-note')).toHaveText('Information only: it cannot be put into a circuit, and no program runs on it in Anu yet.');
+  await expect(state).toHaveText('Information only: it cannot be put into a circuit, and no program runs on it in Anu yet.');
+  await expect(details(page).locator('.board-languages')).toHaveText('Anu has no pack for this board yet, so it cannot build Arduino or C++ programs for a real one.');
+  await expect(lab.command('board-add')).toHaveCount(0);
+  // The Leonardo feeds a circuit, and a real one can be programmed.
+  await inList(page, 'leonardo').click();
+  await expect(page.locator('.board-badge')).toHaveText('Wiring only');
+  await expect(page.locator('.board-note')).toHaveText('Wiring only: it feeds your circuit, but no program runs on this board in Anu yet.');
+  await expect(state).toContainText('A real one can be programmed from the Code screen.');
+  await expect(lab.command('board-add')).toBeVisible();
+  await inList(page, 'esp32-devkit-v1').click();
+  await tab(page, 'Pins').click();
+  await expect(rows(page)).toHaveCount(30);
+  await row(page, 'gpio32').getByRole('button').click();
+  await expect(card(page)).toContainText('no hard limit');
+  await expect(card(page)).toContainText('Espressif gives no limit for one pin.');
+  await row(page, 'gpio34').getByRole('button').click();
+  await expect(card(page).locator('.board-warning')).toContainText(/input/i);
+  await row(page, 'vin').getByRole('button').click();
+  await expect(card(page)).toContainText('No limit is confirmed');
+  // On a board that runs programs there is no note.
+  await inList(page, 'uno').click();
+  await expect(page.locator('.board-note')).toBeHidden();
+});
+
+test('a chip shows its numbered pins in 3D and flat, its values with their sources, and is put into the circuit', async ({ lab, page }) => {
   await lab.counts(0, 0);
   await openBoards(page);
-  await page.locator('#board-choice').selectOption('esp32-devkit-v1');
-  await expect(model(page)).toHaveAttribute('data-board', 'esp32-devkit-v1');
-  await expect(page.locator('.board-badge')).toHaveText('Information only');
-  await expect(page.locator('.board-note')).toHaveText('Information only: programs do not run on this board in Anu yet.');
-  await expect(details(page).locator('.board-state')).toContainText('programs do not run on this board in Anu yet');
-  // There is no such part to put into a circuit yet.
-  await expect(lab.command('board-add')).toHaveAttribute('aria-disabled', 'true');
-  await expect(rows(page)).toHaveCount(30);
-  // What a pin usually drives is not shown as a limit, and an input-only pin warns.
-  await row(page, 'gpio32').getByRole('button').click();
-  await expect(details(page)).toContainText('no hard limit');
-  await expect(details(page)).toContainText('Espressif gives no limit for one pin.');
-  await row(page, 'gpio34').getByRole('button').click();
-  await expect(details(page).locator('.board-warning')).toContainText(/input/i);
-  await row(page, 'vin').getByRole('button').click();
-  await expect(details(page)).toContainText('No limit is confirmed');
-  // Back on a board that runs programs the note is gone.
-  await page.locator('#board-choice').selectOption('uno');
+  await page.locator('#library-search').fill('74hc595');
+  await inList(page, '74hc595').click();
+  await expect(model(page)).toHaveAttribute('data-board', '74hc595');
+  await expect(page.getByRole('application', { name: /^3D model of the 74HC595/ })).toBeVisible();
+  // A chip has no use for the note about programs.
   await expect(page.locator('.board-note')).toBeHidden();
+  await expect(rows(page)).toHaveCount(16);
+  await expect(rows(page).locator('.board-number')).toHaveText(Array.from({ length: 16 }, (_, i) => String(i + 1)));
+  await expect(page.locator('.pin-label')).toHaveCount(16);
+  await expect(page.locator('.pin-label:visible')).toHaveCount(16);
+
+  // Row, 3D picture and card show the same pin, from either side.
+  const eighth = rows(page).nth(7);
+  const id = (await eighth.getAttribute('data-pin'))!;
+  await eighth.getByRole('button').click();
+  await expect(eighth).toHaveAttribute('aria-selected', 'true');
+  await expect(card(page)).toContainText('Pin 8');
+  await expect(card(page)).toContainText('Ground');
+  await expect(page.locator(`.pin-label[data-label="${id}"]`)).toHaveAttribute('data-marked', 'true');
+  const first = await markedAt(page);
+  const last = rows(page).last();
+  const other = (await last.getAttribute('data-pin'))!;
+  await page.locator(`.pin-label[data-label="${other}"]`).click();
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  await expect(card(page)).toContainText('Pin 16');
+  expect(await markedAt(page)).not.toEqual(first);
+
+  // The same in the flat pinout.
+  await page.keyboard.press('d');
+  await expect(stage(page)).toHaveAttribute('data-view', 'flat');
+  const flat = page.locator('.board-flat');
+  await expect(flat.locator('.pinout-pin')).toHaveCount(16);
+  await expect(flat.locator(`.pinout-pin[data-pin="${other}"]`)).toHaveAttribute('data-mark', 'true');
+  await flat.locator(`.pinout-pin[data-pin="${id}"]`).click();
+  await expect(eighth).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('d');
+  await expect(stage(page)).toHaveAttribute('data-view', '3d');
+
+  // The names are switched off and on.
+  await lab.command('board-names').click();
+  await expect(page.locator('.pin-labels')).toBeHidden();
+  await lab.command('board-names').click();
+  await expect(page.locator('.pin-label:visible')).toHaveCount(16);
+
+  // Its values: the limits apart from the rest, each with its source.
+  await tab(page, 'Values').click();
+  await expect(details(page).locator('.sheet-limits')).toContainText('Never pass these');
+  await expect(details(page).locator('.sheet-limits dd').first()).toHaveText(/\d.*\[\d+\]$/);
+  await expect(details(page).getByRole('heading', { name: 'Electrical' })).toBeVisible();
+  await tab(page, 'Symbol').click();
+  await expect(details(page).locator('.sheet-symbol .symbol')).toBeVisible();
+  await tab(page, 'Sources').click();
+  await expect(details(page).locator('.board-sources li').first()).toContainText(/https:\/\//);
+
+  await lab.command('board-add').click();
+  await expect(page.locator('.message')).toHaveText(/^74HC595.* is in the circuit now, as U1\.$/);
+  await tab(page, 'About').click();
+  await expect(details(page).getByRole('heading', { name: 'Now, on U1 in the circuit' })).toBeVisible();
+  expect(await cutOff(page)).toEqual([]);
+  expect(await lowContrast(page)).toEqual([]);
+});
+
+test('the list is searched and narrowed, and says when nothing fits', async ({ lab, page }) => {
+  await lab.counts(0, 0);
+  await openBoards(page, '3d', 'About');
+  const all = await page.locator('.item').count();
+  expect(all).toBeGreaterThan(20);
+  await page.locator('.item-section[data-section=boards]').click();
+  await expect(page.locator('.item:visible')).toHaveCount(BOARDS.length);
+  await page.locator('#library-search').fill('nano');
+  await expect(inList(page, 'nano')).toBeVisible();
+  await expect(inList(page, 'uno')).toBeHidden();
+  await page.locator('#library-search').fill('nothing like this');
+  await expect(page.locator('.library-list')).toContainText('Nothing here has that name.');
+  await page.locator('#library-search').fill('');
+  await page.locator('.item-section[data-section=all]').click();
+  await expect(page.locator('.item:not([hidden])')).toHaveCount(all);
 });
 
 test('without 3D the screen still works, with a flat drawing, and says why', async ({ lab, page }) => {
@@ -572,7 +688,7 @@ test('without 3D the screen still works, with a flat drawing, and says why', asy
   await openBoards(page, 'flat');
   // Three.js is not even fetched.
   expect(fetched.some((url) => /view3d/.test(url))).toBe(false);
-  await expect(page.locator('.board-why')).toHaveText('This computer cannot draw 3D: its graphics are switched off or too old. The board is shown flat from above instead. The pins, the table and the details work the same.');
+  await expect(page.locator('.board-why')).toHaveText('This computer cannot draw 3D: its graphics are switched off or too old. The Library shows everything flat from above instead. The pins, the table and the details work the same.');
   const flat = page.locator('.board-flat');
   await expect(flat).toBeVisible();
   await expect(flat.locator('.flat-pin')).toHaveCount(32);
@@ -583,7 +699,7 @@ test('without 3D the screen still works, with a flat drawing, and says why', asy
   // A pin of the drawing picks the same pin in the table and the details, and the other way round.
   await flat.locator('.flat-pin[data-pin="d13"]').click();
   await expect(row(page, 'd13')).toHaveAttribute('aria-selected', 'true');
-  await expect(details(page).locator('h2')).toHaveText('13');
+  await expect(card(page).locator('h3').first()).toHaveText('13');
   await expect(flat.locator('.flat-mark')).toBeVisible();
   await row(page, 'a0').getByRole('button').click();
   // The ring of the drawing lies on the pin that the table picked.
@@ -595,11 +711,12 @@ test('without 3D the screen still works, with a flat drawing, and says why', asy
   expect(await cutOff(page)).toEqual([]);
   expect(await lowContrast(page)).toEqual([]);
   // The other boards too, and the lights of the drawing follow the circuit.
-  await page.locator('#board-choice').selectOption('esp32-devkit-v1');
+  await inList(page, 'esp32-devkit-v1').click();
   await expect(flat.locator('.flat-pin')).toHaveCount(30);
-  await page.locator('#board-choice').selectOption('uno');
+  await inList(page, 'uno').click();
   await lab.command('board-add').click();
-  await details(page).locator('[data-command=power]').click();
+  await tab(page, 'About').click();
+  await details(page).locator('[data-command=power]:visible').click();
   await expect(reading(page, 'power')).toHaveText('On');
   // The green ON light of the drawing is lit, the yellow L light is not: no program runs.
   await expect(flat.locator('[data-light="green"]')).toHaveAttribute('data-lit', '');
@@ -610,7 +727,7 @@ for (const [width, height] of [
   [1366, 768],
   [1093, 614],
 ] as const) {
-  test(`nothing of the 3D Boards screen is cut off at ${width}×${height}`, async ({ lab, page }) => {
+  test(`nothing of the Library is cut off at ${width}×${height}`, async ({ lab, page }) => {
     await page.setViewportSize({ width, height });
     await lab.example('uno-blink');
     await lab.counts(5, 4);
@@ -618,12 +735,14 @@ for (const [width, height] of [
     expect(await cutOff(page)).toEqual([]);
     // With a pin picked and the power on, which is when the details are longest.
     await row(page, 'd13').getByRole('button').click();
-    await details(page).locator('[data-command=power]').click();
+    await details(page).locator('[data-command=power]:visible').click();
     await expect(reading(page, 'volts')).toHaveText(/V$/);
     expect(await cutOff(page)).toEqual([]);
-    // The longest names, and the note of a board that is information only.
-    await page.locator('#board-choice').selectOption('esp32-devkit-v1');
+    // The note of a board that is information only, and the longest names.
+    await inList(page, INFORMATION.id).click();
     await expect(page.locator('.board-note')).toBeVisible();
+    expect(await cutOff(page)).toEqual([]);
+    await inList(page, 'esp32-devkit-v1').click();
     expect(await cutOff(page)).toEqual([]);
     await filter(page, 'analog').click();
     await rows(page).first().getByRole('button').click();
@@ -639,20 +758,21 @@ for (const [width, height] of [
 }
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`the ${theme} theme has clear text on the 3D Boards screen`, async ({ lab, page }) => {
+  test(`the ${theme} theme has clear text in the Library`, async ({ lab, page }) => {
     if (theme === 'light') await lab.command('theme').click();
     await lab.example('uno-blink');
     await lab.counts(5, 4);
     await openBoards(page);
     expect(await lowContrast(page)).toEqual([]);
     await row(page, 'd13').getByRole('button').click();
-    await details(page).locator('[data-command=power]').click();
+    await details(page).locator('[data-command=power]:visible').click();
     await expect(reading(page, 'volts')).toHaveText(/V$/);
     await row(page, 'a0').hover();
     expect(await lowContrast(page)).toEqual([]);
-    await page.locator('#board-choice').selectOption('esp32-devkit-v1');
+    await inList(page, INFORMATION.id).click();
     await expect(page.locator('.board-note')).toBeVisible();
     expect(await lowContrast(page)).toEqual([]);
+    await inList(page, 'esp32-devkit-v1').click();
     await row(page, 'gpio34').getByRole('button').click();
     await expect(details(page).locator('.board-warning')).toBeVisible();
     expect(await lowContrast(page)).toEqual([]);

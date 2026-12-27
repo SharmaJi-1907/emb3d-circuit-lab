@@ -14,6 +14,8 @@ export interface Evidence {
 export interface Known {
   /** Where to look, or undefined on a system where Anu cannot look yet. */
   readonly system: System | undefined;
+  /** On Windows a board without a driver cannot be seen, and the ways out are others. */
+  readonly windows?: boolean;
   readonly ports: readonly UsbPort[];
   readonly devices: readonly UsbDevice[];
   /** The boards that have USB numbers of their own, from the installed packs. */
@@ -64,7 +66,7 @@ export async function examine(portId: string | null, board: BoardId, known: Know
   const rest = (text: string): Finding[] => CHECKS.map((check) => findings.get(check) ?? { check, state: 'unknown', text });
   const port = portId === null ? undefined : known.ports.find((p) => p.id === portId);
 
-  if (!known.system) return CHECKS.map((check) => ({ check, state: 'unknown', text: 'Anu can only look for boards on Linux so far.' }));
+  if (!known.system) return CHECKS.map((check) => ({ check, state: 'unknown', text: 'Anu cannot look for boards on this kind of computer yet.' }));
   if (!port) {
     // A chip that should have made a serial port, and did not.
     const silent = known.devices.filter((device) => !known.ports.some((p) => p.place === device.place) && (bridgeOf(device) !== undefined || known.boards.some((b) => b.vid === device.vid && b.pid === device.pid)));
@@ -85,6 +87,10 @@ export async function examine(portId: string | null, board: BoardId, known: Know
           : 'The computer sees the board but made no serial port for it. Unplug it and plug it in again. If that does not help, the system may have no driver for this chip.',
       );
       return rest('Not checked, because the board has no serial port yet.');
+    }
+    if (known.ports.length === 0 && known.windows) {
+      say('cable', 'problem', 'Windows shows no board with a serial port. Push the cable in at both ends. Many USB cables can only charge: try another one. If the board has a chip such as CH340 or CP210x, it may need the driver of that chip.');
+      return rest('Not checked, because no board is seen.');
     }
     if (known.ports.length === 0) {
       say('cable', 'problem', 'The computer does not see any board. Push the cable in at both ends. Many USB cables can only charge: try another cable, then another USB socket.');

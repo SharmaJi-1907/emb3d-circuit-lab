@@ -21,13 +21,13 @@ export interface AskParts {
   issues?(): readonly BuildIssue[] | null;
   /** Speaks to people who use a screen reader. */
   say(text: string): void;
-  /** Goes to the Circuit screen and picks these parts there. */
+  /** Goes to the Design screen and picks these parts there. */
   showParts(ids: readonly string[]): void;
-  /** Goes to the Circuit screen with this part ready to put down. */
+  /** Goes to the Design screen with this part ready to put down. */
   placePart(def: PartDef): void;
-  /** Goes to the Circuit screen and opens this example. */
+  /** Goes to the Design screen and opens this example. */
   openExample(id: string): void;
-  go(screen: 'circuit' | 'code'): void;
+  go(screen: Extract<Action, { do: 'go' }>['screen']): void;
 }
 
 /** Answers kept on the screen. Older ones go, so the page never grows without end. */
@@ -40,7 +40,7 @@ const KINDS: Readonly<Record<Answer['status'], { readonly name: string; readonly
 };
 /** What the list under an answer is, for each kind of answer. */
 const STEPS: Readonly<Partial<Record<Answer['topic'], string>>> = { sum: 'How it is worked out', code: 'What the compiler said', how: 'What else to know' };
-const ACTION_ICONS: Readonly<Record<Action['do'], IconName>> = { show: 'pointer', place: 'plus', example: 'open', go: 'circuit' };
+const ACTION_ICONS: Readonly<Record<Action['do'], IconName>> = { show: 'pointer', place: 'plus', example: 'open', go: 'go' };
 
 const capital = (text: string): string => (text ? text[0]!.toUpperCase() + text.slice(1) : text);
 
