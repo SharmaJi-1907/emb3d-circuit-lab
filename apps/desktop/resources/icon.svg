@@ -1,9 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0f1b2e"/>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="30">
-    <path stroke="#3cc8f0" d="M56 352h78L234 128h44l100 224h78"/>
-    <path stroke="#ffc94d" d="M190 288h132"/>
+  <title>Anu</title>
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b3358"/>
+      <stop offset="1" stop-color="#0a1322"/>
+    </linearGradient>
+    <linearGradient id="trace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7be3ff"/>
+      <stop offset="1" stop-color="#1fa4e6"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#ff6b5e" stop-opacity=".75"/>
+      <stop offset=".45" stop-color="#ff4b3e" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#ff4b3e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#ground)"/>
+  <g fill="#fff" fill-opacity=".07">
+    <circle cx="96" cy="96" r="9"/><circle cx="160" cy="96" r="9"/><circle cx="352" cy="96" r="9"/><circle cx="416" cy="96" r="9"/>
+    <circle cx="96" cy="160" r="9"/><circle cx="416" cy="160" r="9"/><circle cx="96" cy="224" r="9"/><circle cx="416" cy="224" r="9"/>
+    <circle cx="96" cy="288" r="9"/><circle cx="416" cy="288" r="9"/>
   </g>
-  <circle cx="134" cy="352" r="26" fill="#ffc94d"/>
-  <circle cx="378" cy="352" r="26" fill="#ffc94d"/>
+  <circle cx="256" cy="128" r="118" fill="url(#glow)"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="url(#trace)" stroke-width="32" d="M66 398h62L240 146M446 398h-62L272 146"/>
+    <path stroke="#ffc94d" stroke-width="22" d="M184 298h20l14-26 25 52 26-52 25 52 14-26h20"/>
+  </g>
+  <path fill="#ff5a4d" d="M218 166v-44a38 38 0 0 1 76 0v44z"/>
+  <path fill="#ff8d83" d="M234 150v-28a22 22 0 0 1 13-20v48z"/>
+  <rect x="208" y="160" width="96" height="18" rx="9" fill="#d63d32"/>
+  <circle cx="128" cy="398" r="27" fill="#ffc94d"/>
+  <circle cx="384" cy="398" r="27" fill="#ffc94d"/>
+  <circle cx="128" cy="398" r="10" fill="#0f1b2e"/>
+  <circle cx="384" cy="398" r="10" fill="#0f1b2e"/>
 </svg>
