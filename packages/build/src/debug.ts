@@ -12,19 +12,21 @@ import { At, Bad, blockOf, Bytes, entriesOf, framesOf, isOffset, lineTableAt, nu
  * user's own files are not optimised at all (the line below, put first in each of them), so every line has code of its
  * own, in the order it was written, and every variable has a place in memory for as long as its function runs
  * (`-fno-var-tracking` makes the compiler say that place, and not guess at registers). The board's own code and the
- * libraries stay as fast as they are on a real board. These settings are added to the pack's own, whatever they are.
+ * libraries stay as fast as they are on a real board. In C the line below also takes back the word `__OPTIMIZE__`, in C++
+ * it does not (avr-gcc 7.3.0): <util/delay.h> would then count on a compiler that optimises, and could not be built.
+ * These settings are added to the pack's own, whatever they are.
  */
 export const DEBUG_PROPERTIES: readonly string[] = [
   'compiler.c.extra_flags=-fno-lto -fno-var-tracking',
-  'compiler.cpp.extra_flags=-fno-lto -fno-var-tracking',
+  'compiler.cpp.extra_flags=-fno-lto -fno-var-tracking -U__OPTIMIZE__',
   'compiler.S.extra_flags=-fno-lto',
   'compiler.c.elf.extra_flags=-fno-lto',
 ];
 export const UNOPTIMISED = '#pragma GCC optimize ("O0")';
 /** The files that get the line: each one the compiler is started for. The other .ino files are joined to the main one, and a header belongs to whoever includes it. */
 export const getsLine = (name: string): boolean => name === MAIN_SKETCH || /\.(cpp|c)$/i.test(name);
-/** Only these packs are known to take the settings above, and only their boards can be debugged in Anu. */
-export const canDebug = (board: string): boolean => board.startsWith('arduino:avr:');
+/** The boards whose virtual chip can be stopped line by line. Others are built as always. */
+export const canDebug = (board: string): boolean => /^arduino:avr:(uno|nano)(:|$)/.test(board);
 
 const MAX_FILE = 16 * 1024 * 1024;
 const LIMITS = { files: 64, lines: 50_000, functions: 5000, variables: 200, globals: 1000, types: 4000, members: 200, unwind: 50_000, name: 80, depth: 48 };
@@ -243,6 +245,8 @@ export function debugInfoOf(file: Uint8Array, source: DebugSource): DebugInfo {
     readonly name: string;
     readonly file: number;
     readonly line: number;
+    /** A whole file in assembly: the compiler tells of no functions in it, and nothing in it makes room for values. */
+    readonly assembly?: true;
   }
   const found: Found[] = [];
   const globals: DebugVariable[] = [];
@@ -282,7 +286,12 @@ export function debugInfoOf(file: Uint8Array, source: DebugSource): DebugInfo {
       if (child.tag !== Tag.subprogram && child.children.length) walk(child, depth + 1);
     }
   };
-  for (const unit of units) walk(unit, 0);
+  for (const unit of units) {
+    walk(unit, 0);
+    const [stretch] = unit.children.length ? [] : stretchOf(unit);
+    const file = stretch ? fileIndex(tableOf(unit)?.rows[0]?.file ?? '') : -1;
+    if (stretch && /\.S$/.test(files[file] ?? '')) found.push({ entry: unit, from: stretch[0], to: stretch[1], name: files[file]!, file, line: 1, assembly: true });
+  }
   if (found.length > LIMITS.functions) throw new Bad('too many functions');
   found.sort((a, b) => a.from - b.from);
 
@@ -319,7 +328,7 @@ export function debugInfoOf(file: Uint8Array, source: DebugSource): DebugInfo {
     const entry = Math.min(...own.filter((l) => l.address > f.from).map((l) => l.address));
     entryOf.set(f, Number.isFinite(entry) ? entry : f.from);
     lastOf.set(f, Math.max(f.from, ...own.map((l) => l.address)));
-    if (!Number.isFinite(entry)) continue;
+    if (f.assembly || !Number.isFinite(entry)) continue;
     for (const line of own.filter((l) => l.address === f.from && l.start)) {
       lines[lines.indexOf(line)] = { ...line, start: false };
       addLine({ ...line, address: entry });

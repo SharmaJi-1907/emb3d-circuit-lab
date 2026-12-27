@@ -1,38 +1,18 @@
-import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CodeEvent, Finding } from '@anu/contract';
 import { alive, bench, BLINK, type Bench } from '@anu/build/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BAUDS, Devices, isPortId, readUpload, type System } from '../src/index.ts';
+import { plug as plugInto, unplug as unplugFrom } from './bench.ts';
 
 let b: Bench;
 let system: System;
 let devices: Devices;
 const serial = (): Extract<CodeEvent, { type: 'serial' | 'serial-closed' }>[] => b.events.filter((event) => event.type === 'serial' || event.type === 'serial-closed');
 
-/** Plugs a pretend USB device into the pretend computer, as Linux shows one in /sys and /dev. */
-async function plug(bus: string, vid: string, pid: string, port?: string, product = ''): Promise<void> {
-  const device = join(system.sys, 'devices', 'usb1', bus);
-  await mkdir(device, { recursive: true });
-  await writeFile(join(device, 'idVendor'), `${vid}\n`);
-  await writeFile(join(device, 'idProduct'), `${pid}\n`);
-  if (product) await writeFile(join(device, 'product'), `${product}\n`);
-  await mkdir(join(system.sys, 'bus', 'usb', 'devices'), { recursive: true });
-  await symlink(device, join(system.sys, 'bus', 'usb', 'devices', bus));
-  if (!port) return;
-  // An ACM port hangs straight on the USB interface, a USB-serial chip one folder deeper.
-  const inside = port.startsWith('ttyACM') ? join(device, `${bus}:1.0`) : join(device, `${bus}:1.0`, port);
-  await mkdir(join(inside, 'tty', port), { recursive: true });
-  await symlink(inside, join(inside, 'tty', port, 'device'));
-  await mkdir(join(system.sys, 'class', 'tty'), { recursive: true });
-  await symlink(join(inside, 'tty', port), join(system.sys, 'class', 'tty', port));
-  await writeFile(join(system.dev, port), '');
-}
-const unplug = async (bus: string, port: string): Promise<void> => {
-  await rm(join(system.sys, 'class', 'tty', port));
-  await rm(join(system.sys, 'bus', 'usb', 'devices', bus));
-  await rm(join(system.dev, port));
-};
+const plug = (bus: string, vid: string, pid: string, port?: string, product?: string): Promise<void> => plugInto(system, bus, vid, pid, port, product);
+const unplug = (bus: string, port: string): Promise<void> => unplugFrom(system, bus, port);
 
 beforeEach(async () => {
   b = await bench();
@@ -43,7 +23,7 @@ beforeEach(async () => {
   const pack = join(b.home, 'data', 'packages', 'arduino', 'hardware', 'avr', '1.8.8');
   await mkdir(pack, { recursive: true });
   await writeFile(join(pack, 'boards.txt'), 'uno.name=Arduino UNO\nuno.vid.0=0x2341\nuno.pid.0=0x0043\nmega.name=Arduino Mega or Mega 2560\nmega.vid.0=0x2341\nmega.pid.0=0x0042\n');
-  devices = new Devices({ tools: b.tools, tell: (event) => b.events.push(event), system, platform: 'linux' });
+  devices = new Devices({ tools: b.tools, tell: (event) => b.events.push(event), system, platform: 'linux', roots: async () => [], openAfter: 30_000 });
 });
 afterEach(async () => {
   await devices.close();
@@ -85,8 +65,33 @@ describe('ports', () => {
 
   it('has no ports on a system it cannot read yet', async () => {
     await plug('1-1', '2341', '0043', 'ttyACM0');
-    const other = new Devices({ tools: b.tools, tell: () => {}, system, platform: 'win32' });
+    const other = new Devices({ tools: b.tools, tell: () => {}, system, platform: 'darwin' });
     expect(await other.ports()).toEqual([]);
+  });
+
+  it('asks arduino-cli for the ports of Windows, and keeps only those of USB devices', async () => {
+    await b.plan({
+      'board list': {
+        out: {
+          detected_ports: [
+            { matching_boards: [], port: { address: 'COM12', protocol: 'serial', properties: { pid: '0x7523', serialNumber: '', vid: '0x1A86' } } },
+            { port: { address: 'COM3', protocol: 'serial', properties: { pid: '0x0043', serialNumber: '7533', vid: '0x2341' } } },
+            { port: { address: 'COM1', protocol: 'serial' } },
+            { port: { address: '192.168.1.7', protocol: 'network', properties: { vid: '0x2341', pid: '0x0043' } } },
+            { port: { address: 'COM4 & calc', protocol: 'serial', properties: { vid: '0x2341', pid: '0x0043' } } },
+            null,
+          ],
+        },
+      },
+    });
+    const other = new Devices({ tools: b.tools, tell: () => {}, system, platform: 'win32', roots: async () => [] });
+    expect(await other.ports()).toEqual([
+      { id: 'COM3', name: 'Arduino UNO (COM3)', board: 'arduino:avr:uno' },
+      { id: 'COM12', name: 'USB serial chip CH340 (COM12)', board: null },
+    ]);
+    expect(states(await other.examine('COM3', 'arduino:avr:uno'))).toBe('cable:ok permission:unknown busy:unknown chip:unknown board:ok wiring:unknown');
+    const call = (await b.calls()).find((c) => c.args.includes('board'))!;
+    expect(call.env.ARDUINO_NETWORK_PROXY).toBe('http://127.0.0.1:9');
   });
 
   it('tells the window when a board is plugged in or taken out', async () => {
@@ -98,8 +103,8 @@ describe('ports', () => {
   }, 15_000);
 
   it('knows a port name from anything else', () => {
-    expect(['ttyUSB0', 'ttyACM12'].every(isPortId)).toBe(true);
-    expect(['ttyS0', '/dev/ttyUSB0', '../ttyUSB0', 'ttyUSB0/..', 'ttyUSB', 'ttyUSB0 ', 'COM3', '', 3, null].some(isPortId)).toBe(false);
+    expect(['ttyUSB0', 'ttyACM12', 'COM3', 'COM12'].every(isPortId)).toBe(true);
+    expect(['ttyS0', '/dev/ttyUSB0', '../ttyUSB0', 'ttyUSB0/..', 'ttyUSB', 'ttyUSB0 ', 'COM0', 'COM3:', '\\\\.\\COM3', 'LPT1', '', 3, null].some(isPortId)).toBe(false);
   });
 });
 
@@ -150,10 +155,19 @@ describe('the connection doctor', () => {
   });
 
   it('knows nothing on a system that it cannot look at yet', async () => {
-    const other = new Devices({ tools: b.tools, tell: () => {}, system, platform: 'win32' });
+    const other = new Devices({ tools: b.tools, tell: () => {}, system, platform: 'darwin' });
     const findings = await other.examine(null, 'arduino:avr:uno');
     expect(states(findings)).toBe('cable:unknown permission:unknown busy:unknown chip:unknown board:unknown wiring:unknown');
-    expect(findings[0]!.text).toBe('Anu can only look for boards on Linux so far.');
+    expect(findings[0]!.text).toBe('Anu cannot look for boards on this kind of computer yet.');
+  });
+
+  it('says on Windows that a board may need a driver', async () => {
+    await b.plan({ 'board list': { out: { detected_ports: [] } } });
+    const other = new Devices({ tools: b.tools, tell: () => {}, system, platform: 'win32', roots: async () => [] });
+    const findings = await other.examine(null, 'arduino:avr:uno');
+    expect(states(findings)).toBe('cable:problem permission:unknown busy:unknown chip:unknown board:unknown wiring:unknown');
+    expect(findings[0]!.text).toContain('driver');
+    expect(findings[0]!.text).not.toContain('sudo');
   });
 
   it('says that a chosen port is gone', async () => {
@@ -215,6 +229,47 @@ describe('uploading', () => {
     // Nothing was compiled again for it.
     expect((await b.calls()).filter((call) => call.args.includes('compile'))).toHaveLength(1);
     expect(states(await devices.examine('ttyUSB0', 'arduino:avr:uno'))).toBe('cable:ok permission:ok busy:unknown chip:ok board:ok wiring:unknown');
+  });
+
+  it('starts one upload when it is asked for two at the same moment', async () => {
+    const program = await built();
+    await b.plan({ upload: { out: 'avrdude done.  Thank you.\n' } });
+    const outcomes = await Promise.all([devices.upload(program, 'arduino:avr:uno', 'ttyUSB0'), devices.upload(program, 'arduino:avr:uno', 'ttyUSB0')]);
+    expect(outcomes.filter((outcome) => outcome.ok)).toHaveLength(1);
+    expect(await uploads()).toHaveLength(1);
+  });
+
+  it('never has the serial monitor open while it writes, whichever was asked for first', async () => {
+    await plug('1-1', '2341', '0043', 'ttyACM0');
+    const program = await built();
+    const order: string[] = [];
+    const run = b.tools.cli.run.bind(b.tools.cli);
+    b.tools.cli.run = async (args, options) => {
+      const running = await run(args, options);
+      const what = args[0]!;
+      if (what !== 'upload' && what !== 'monitor') return running;
+      order.push(`${what} starts`);
+      void running?.done.then(() => order.push(`${what} ends`));
+      return running;
+    };
+    const upload = () => devices.upload(program, 'arduino:avr:uno', 'ttyACM0');
+    const monitor = () => devices.openSerial('ttyACM0', 9600);
+    for (const both of [() => Promise.all([upload(), monitor()]), () => Promise.all([monitor(), upload()]).then(([m, u]) => [u, m] as const)]) {
+      order.length = 0;
+      const [uploaded] = await both();
+      expect(uploaded).toEqual({ ok: true });
+      const from = order.indexOf('upload starts');
+      expect(order.slice(from, from + 2)).toEqual(['upload starts', 'upload ends']);
+      expect(order.slice(0, from)).toEqual(from === 0 ? [] : ['monitor starts', 'monitor ends']);
+      await devices.closeSerial();
+    }
+    // A monitor that is really starting when the upload is asked for.
+    order.length = 0;
+    const opening = monitor();
+    await expect.poll(() => order, { timeout: 20_000 }).toContain('monitor starts');
+    expect(await upload()).toEqual({ ok: true });
+    await opening;
+    expect(order).toEqual(['monitor starts', 'monitor ends', 'upload starts', 'upload ends']);
   });
 
   it('does not try again when it fails, and says what the doctor found', async () => {

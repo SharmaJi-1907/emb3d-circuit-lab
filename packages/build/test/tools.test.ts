@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { deflateRawSync, gzipSync } from 'node:zlib';
 import type { CodeEvent, Outcome } from '@anu/contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { checksumIn, CLI_VERSION, fetchTools, fileInTar, foldersOf, toolsDownload, type Fetch, type Release } from '../src/index.ts';
+import { checksumIn, CLI_VERSION, fetchTools, fileInTar, fileInZip, foldersOf, toolsDownload, type Fetch, type Release } from '../src/index.ts';
 import { bench, FAKE, type Bench } from './helpers.ts';
 
 /** A tar archive as `tar` writes it: a 512-byte header for each file, then its bytes, padded. */
@@ -19,6 +19,34 @@ function tar(entries: readonly { name: string; data?: Buffer; kind?: string }[])
     blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512));
   }
   return Buffer.concat([...blocks, Buffer.alloc(1024)]);
+}
+
+/** A zip archive as Windows tools write it: each file with a small header, then the list of all files. */
+function zip(entries: readonly { name: string; data: Buffer; stored?: boolean }[]): Buffer {
+  const files: Buffer[] = [];
+  const list: Buffer[] = [];
+  let at = 0;
+  for (const { name, data, stored } of entries) {
+    const packed = stored ? data : deflateRawSync(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(name.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(stored ? 0 : 8, 10);
+    entry.writeUInt32LE(packed.length, 20);
+    entry.writeUInt32LE(data.length, 24);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(at, 42);
+    files.push(local, Buffer.from(name), packed);
+    list.push(entry, Buffer.from(name));
+    at += 30 + name.length + packed.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...files, ...list, end]);
 }
 
 const CHECKSUMS = `https://github.com/arduino/arduino-cli/releases/download/v${CLI_VERSION}/${CLI_VERSION}-checksums.txt`;
@@ -42,7 +70,7 @@ function site(pages: Record<string, string | Buffer | number | (() => Response)>
       if (typeof page === 'function') return page();
       if (typeof page === 'string' && page.startsWith('>')) return new Response(null, { status: 302, headers: { location: page.slice(1) } });
       if (page === undefined || typeof page === 'number') return new Response('no', { status: page ?? 404 });
-      return new Response(page, { status: 200, headers: { 'content-length': String(Buffer.byteLength(page)) } });
+      return new Response(typeof page === 'string' ? page : new Uint8Array(page), { status: 200, headers: { 'content-length': String(Buffer.byteLength(page)) } });
     },
   };
 }
@@ -159,6 +187,20 @@ describe('fetching arduino-cli', () => {
     await nothingInstalled();
   });
 
+  it('takes the program for Windows out of a zip archive, under a name Windows can start', async () => {
+    const name = 'arduino-cli_test.zip';
+    const address = `https://downloads.arduino.cc/arduino-cli/${name}`;
+    const packed = zip([{ name: 'LICENSE.txt', data: Buffer.from('GPL') }, { name: 'arduino-cli.exe', data: program }]);
+    const known = { file: name, sha256: sha(packed), bytes: packed.length };
+    let asked = '';
+    const pages = { ...good(), 'https://release-assets.githubusercontent.com/list?sig=1': `${known.sha256}  ${name}\n`, [address]: packed };
+    const versionOf = async (path: string): Promise<string> => ((asked = path), CLI_VERSION);
+    expect(await get(site(pages).fetch, { folders: foldersOf(b.home, 'win32'), release: known, versionOf })).toEqual({ ok: true });
+    expect(asked).toMatch(/\.tmp\.exe$/);
+    expect(await readdir(join(b.home, 'bin'))).toEqual(['arduino-cli.exe']);
+    expect(await readFile(join(b.home, 'bin', 'arduino-cli.exe'))).toEqual(program);
+  });
+
   it('refuses a program that does not run here, and leaves nothing behind', async () => {
     expect(await get(site(good()).fetch, { versionOf: async () => undefined })).toMatchObject({ ok: false, text: expect.stringContaining('does not run on this computer') });
     expect(await get(site(good()).fetch, { versionOf: async () => '9.9.9' })).toMatchObject({ ok: false });
@@ -172,6 +214,7 @@ describe('fetching arduino-cli', () => {
     expect(asked).toEqual([]);
     expect(toolsDownload('sunos', 'sparc')).toBeNull();
     expect(toolsDownload('linux', 'x64')).toBe(17_630_765);
+    expect(toolsDownload('win32', 'x64')).toBe(17_965_819);
   });
 
   it('takes nothing but the real file when it is asked through getTools', async () => {
@@ -227,4 +270,18 @@ it('takes one ordinary file out of an archive and nothing else', () => {
   const lying = tar([{ name: 'arduino-cli', data }]);
   lying.write('77777777777\0', 124, 12, 'latin1');
   expect(fileInTar(lying, 'arduino-cli')).toBeUndefined();
+});
+
+it('finds a file in a zip archive, packed or not, and nothing else', () => {
+  const data = Buffer.from('program '.repeat(200));
+  const archive = zip([{ name: 'LICENSE.txt', data: Buffer.alloc(700, 65), stored: true }, { name: 'bin/arduino-cli.exe', data: Buffer.from('x') }, { name: 'arduino-cli.exe', data }]);
+  expect(fileInZip(archive, 'arduino-cli.exe')).toEqual(data);
+  expect(fileInZip(archive, 'LICENSE.txt')?.length).toBe(700);
+  expect(fileInZip(archive, 'nothing')).toBeUndefined();
+  expect(fileInZip(Buffer.alloc(100), 'arduino-cli.exe')).toBeUndefined();
+  // Cut off, or with a list that points outside the file: refused or thrown, never read past the end.
+  for (let length = 0; length < archive.length; length += 7) expect(fileInZip(archive.subarray(0, length), 'arduino-cli.exe')).toBeUndefined();
+  const wrong = Buffer.from(archive);
+  wrong.writeUInt32LE(0xfffffff0, wrong.length - 6);
+  expect(fileInZip(wrong, 'arduino-cli.exe')).toBeUndefined();
 });
