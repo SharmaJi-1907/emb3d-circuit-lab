@@ -31,6 +31,15 @@ export interface ScopeSetup {
   readonly trigger: { readonly channel: 1 | 2; readonly level: number; readonly slope: 'rise' | 'fall' } | null;
 }
 
+/** What a virtual board is to run. */
+export type BoardProgram =
+  /** Intel HEX, for a board with an AVR chip. `debug`: it was built for debugging, so it can be stopped and stepped. */
+  | { readonly kind: 'hex'; readonly hex: string; readonly debug?: DebugInfo }
+  /** A UF2 file, for a board with an RP2040. */
+  | { readonly kind: 'uf2'; readonly bytes: Uint8Array }
+  /** The user's own files for a board that runs MicroPython. `main.py` is what starts; the others can be imported. */
+  | { readonly kind: 'python'; readonly files: readonly { readonly name: string; readonly text: string }[] };
+
 export type ToSim =
   | { readonly type: 'load'; readonly netlist: Netlist }
   | { readonly type: 'run' }
@@ -39,9 +48,12 @@ export type ToSim =
   | { readonly type: 'reset' }
   /** Simulated seconds for each real second. 1 is real time. */
   | { readonly type: 'speed'; readonly value: number }
-  | { readonly type: 'press'; readonly part: PartId; readonly down: boolean }
+  /** `key`: which button of a part that has more than one, by its name: a keypad's `7` or `A`, a joystick's `stick`, a remote control's `up`. */
+  | { readonly type: 'press'; readonly part: PartId; readonly down: boolean; readonly key?: string }
   /** Puts a compiled program (Intel HEX) on a virtual board and starts it. Null takes it off. It stays when the circuit changes. */
   | { readonly type: 'program'; readonly part: PartId; readonly hex: string | null; /** The program was built for debugging: it can be stopped and stepped. */ readonly debug?: DebugInfo }
+  /** The same for any kind of program. */
+  | { readonly type: 'program'; readonly part: PartId; readonly program: BoardProgram | null }
   /** The lines at which the program of a board stops, before it runs them. They stay when another program comes. */
   | { readonly type: 'stops'; readonly part: PartId; readonly lines: readonly SourceLine[] }
   /**
@@ -76,6 +88,21 @@ export interface ScopeTrace {
   readonly triggered: boolean;
 }
 
+/**
+ * What a display shows. Seven-segment: `wide` 8 (a to g, then the point) for each digit; the point of the second of
+ * four digits is the colon of a clock. Bar graph: a dot a bar. RGB: 3 for each light. A pixel screen: its pixels, row
+ * by row; for a character LCD how dark each dot is, 80 × 16 without the gaps between the characters, and its
+ * backlight is in `Frame.glow`.
+ */
+export interface Shown {
+  readonly part: PartId;
+  readonly wide: number;
+  readonly high: number;
+  /** 0 dark, 255 brightest: `wide` × `high` of them, or three times as many (red, green, blue) when `colour`. */
+  readonly dots: Uint8Array;
+  readonly colour?: boolean;
+}
+
 export interface Frame {
   readonly type: 'frame';
   readonly seq: number;
@@ -93,6 +120,12 @@ export interface Frame {
   readonly meters: Float32Array;
   /** 0 to 1 for each part: how bright it looks. 0 for a part that does not glow. */
   readonly glow: Float32Array;
+  /** Only parts with a display. */
+  readonly shown: readonly Shown[];
+  /** Only parts that turn: degrees now, for a motor since the start. */
+  readonly turned: readonly { readonly part: PartId; readonly degrees: number }[];
+  /** Only parts that make a sound at this moment: its tone in hertz and how loud it is, 0 to 1. */
+  readonly sounds?: readonly { readonly part: PartId; readonly hz: number; readonly loud: number }[];
   readonly warnings: readonly Warning[];
   readonly scope: ScopeTrace | null;
 }
@@ -124,6 +157,13 @@ export type FromSim =
   | { readonly type: 'serial-out'; readonly part: PartId; readonly text: string }
   /** The program of a virtual board could not be started. */
   | { readonly type: 'program-failed'; readonly part: PartId; readonly text: string }
+  /**
+   * `loading`: Python and the user's files are being put on the board, and the circuit waits for it. `running`: the
+   * program has started. `ended`: a Python program came to its end, or stopped with an error.
+   */
+  | { readonly type: 'program-state'; readonly part: PartId; readonly state: 'loading' | 'running' | 'ended' }
+  /** The program stopped because of a mistake in it. `at`: the user's file and the line, when that is known. */
+  | { readonly type: 'program-error'; readonly part: PartId; readonly text: string; readonly at: { readonly file: string; readonly line: number } | null }
   /** The program of a board has stopped for the debugger, and the circuit with it. Null: it is no longer stopped (it goes on, it started again, or it could not be paused). */
   | { readonly type: 'stopped'; readonly part: PartId; readonly at: DebugStop | null }
   /** The circuit could not be simulated at all. The simulator stays alive and waits for another one. */

@@ -24,6 +24,8 @@ export type BuildResult =
       readonly program: string;
       /** For a virtual board, when this board has one: Intel HEX. */
       readonly hex: string | null;
+      /** For a Raspberry Pi Pico: the file its drive takes. A virtual Pico runs the same one. */
+      readonly uf2?: Uint8Array;
       readonly issues: readonly BuildIssue[];
       readonly flash: { readonly used: number; readonly of: number };
       readonly memory: { readonly used: number; readonly of: number };
@@ -142,6 +144,24 @@ export interface Pack {
   /** Bytes to download, when known. Always shown before downloading. */
   readonly download: number | null;
   readonly boards: readonly { readonly id: BoardId; readonly name: string }[];
+  /** Whose pack it is, when it does not come from Arduino itself. */
+  readonly maker?: string;
+  /** What else the user has to know before downloading it: what it needs, or what does not work yet. */
+  readonly note?: string;
+}
+
+/** MicroPython for one kind of board, as micropython.org gives it out. */
+export interface Firmware {
+  /** Such as `RPI_PICO`: the name micropython.org uses. */
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  /** Bytes to download. Always shown before downloading. */
+  readonly download: number;
+  /** `port`: written over a serial port. `drive`: copied to the drive the board shows when its BOOTSEL button is held while it is plugged in (`Port.drive`). */
+  readonly by: 'port' | 'drive';
+  /** The boards it is for. */
+  readonly boards: readonly BoardId[];
 }
 
 export interface Library {
@@ -158,6 +178,8 @@ export interface Port {
   /** What the user sees: "USB port 1 (Arduino Uno)". */
   readonly name: string;
   readonly board: BoardId | null;
+  /** A Raspberry Pi Pico that waits for a new program and shows itself as a drive. It takes `upload` and `installFirmware`; there is nothing to talk to. */
+  readonly drive?: true;
 }
 
 /** What the connection doctor found, in the order it looked. */
@@ -175,7 +197,9 @@ export type CodeEvent =
   | { readonly type: 'progress'; readonly text: string; readonly share: number | null }
   | { readonly type: 'ports'; readonly ports: readonly Port[] }
   | { readonly type: 'serial'; readonly text: string }
-  | { readonly type: 'serial-closed'; readonly text: string };
+  | { readonly type: 'serial-closed'; readonly text: string }
+  /** The Python program that `runPython` started on a real board has ended: by itself, or with these errors. What it printed came as `serial`. */
+  | { readonly type: 'python-ended'; readonly issues: readonly BuildIssue[] };
 
 export interface CodeTools {
   /** `null`: arduino-cli is not there yet, and `getTools` can fetch it. */
@@ -185,7 +209,7 @@ export interface CodeTools {
   /** One build at a time: a new one stops the old. */
   /** `debug`: built so that it can be stopped line by line on a virtual board, and answered with `BuildResult.debug`. */
   build(sketch: Readonly<Record<string, string>>, board: BoardId, options?: { readonly debug?: boolean }): Promise<BuildResult>;
-  /** Stops a build or a download. Never an upload. */
+  /** Stops a build or a download. Never an upload or the writing of firmware. */
   stop(): Promise<void>;
   packs(): Promise<readonly Pack[]>;
   installPack(id: string): Promise<Outcome>;
@@ -201,5 +225,17 @@ export interface CodeTools {
   openSerial(port: string, baud: number): Promise<Outcome>;
   writeSerial(text: string): Promise<void>;
   closeSerial(): Promise<void>;
+  /**
+   * MicroPython on a real board. `runPython` copies the other .py files to the board and starts main.py without keeping
+   * it there; the port stays open, as after `openSerial`. Each of these only ever after the user pressed for it.
+   */
+  runPython(files: Readonly<Record<string, string>>, port: string): Promise<Outcome>;
+  /** Stops the program, as Ctrl-C does. The board stays connected and answers in the serial monitor. */
+  stopPython(): Promise<Outcome>;
+  /** Keeps every .py file on the board and starts it anew, so that main.py runs whenever the board gets power. */
+  savePython(files: Readonly<Record<string, string>>, port: string): Promise<Outcome>;
+  firmware(): Promise<readonly Firmware[]>;
+  /** Downloads MicroPython, checks it, and writes it over what is on the board. `port` is one with or without `drive`, as `Firmware.by` says. The user has agreed to both. */
+  installFirmware(id: string, port: string): Promise<Outcome>;
   listen(on: (event: CodeEvent) => void): void;
 }
