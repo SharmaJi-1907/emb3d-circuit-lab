@@ -316,7 +316,6 @@ def write(name, entries):
 write("questions.json", Q)
 
 # PART 2, later.json: added AFTER the first run, one for each mistake that was found by hand.
-# They are not part of the first-run score (224 of 228).
 FIRST = len(Q)
 def later(q, status, topic=None, ctx=None, **more):
     add("later", q, status, topic, ctx, **more)
@@ -360,11 +359,11 @@ later("line 7 error", A, "code", ctx="errors", says=["ledPin"], lacks=["semicolo
 later("how to mirror a part", A, "how", says=["M"])
 later("how do I add an arduino", A, "how", says=["parts list"])
 later("how to export", U)
-# Found by the lead: the curve of the simulator model was given as its "maximum voltage".
+# The curve of the simulator model was once given as its "maximum voltage".
 later("what is the maximum voltage of 1n4007", "unknown")
 later("maximum current of 1n4007", A, "part", says=["1 A"])
 
-# PART 3: found by an independent tester who asked about 560 questions. Each right answer below is read from the
+# PART 3: mistakes found in a later round of about 560 questions. Each right answer below is read from the
 # board data in packages/boards (checked against the makers' documents) or worked out here, never copied from the code.
 B, BL, BU = "boards", "boards-led", "boards-uno"
 UNO_D = ["d%d" % n for n in range(14)]
@@ -485,7 +484,7 @@ later("is the power on", A, "circuit", ctx="led", says=["power is on"])
 later("is the power on", A, "circuit", ctx="led-off", says=["power is off"])
 later("pins of gnd1", A, "circuit", ctx=BL, says=["GND1"], lacks=["Which board"])
 
-# PART 4: relatives of the faults above, found by asking 230 more questions of the same kinds about the three boards.
+# PART 4: relatives of the faults above, from 230 more questions of the same kinds about the three boards.
 # The right answers are read from packages/boards and packages/parts, as above.
 ESP_SIGNAL = ESP_ADC1[:2] + ESP_DIGITAL
 ESP_INPUT_ONLY = ["gpio36", "gpio39", "gpio34", "gpio35"]

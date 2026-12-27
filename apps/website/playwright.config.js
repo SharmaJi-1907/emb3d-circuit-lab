@@ -5,7 +5,7 @@ const PORT = 3000;
 export default defineConfig({
   testDir: 'tests',
   // Generous: the first run after a code change can be slow while Vite recompiles.
-  // Back to 30 s in #18b, now that only the 3D tests wait for the 3D engine (E15).
+  // 30 s is enough, because only the 3D tests wait for the 3D engine.
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: true,

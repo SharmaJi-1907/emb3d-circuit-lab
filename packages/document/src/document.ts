@@ -1,4 +1,4 @@
-// The one place where a project changes. Screens, shortcuts, tests and later the AI all call `run`.
+// The one place where a project changes. Screens, shortcuts and tests all call `run`.
 import type { Circuit, Project, Sketch } from '@anu/contract';
 import { applyChanges, applySketch, isFileCommand, plan, planFile, type Change, type Command } from './edits.ts';
 import type { DefOf } from './geometry.ts';

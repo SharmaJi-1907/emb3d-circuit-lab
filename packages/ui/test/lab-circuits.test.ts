@@ -1,5 +1,5 @@
-// The examples. First the ten lab circuits of the plan, as the user gets them: built with the same commands, then simulated and compared with a
-// formula or with ngspice (the decks are in packages/sim/test/ngspice). The limits come from the plan and were set before the first run:
+// The examples. First the ten lab circuits, as the user gets them: built with the same commands, then simulated and compared with a
+// formula or with ngspice (the decks are in packages/sim/test/ngspice). The limits were set before the first run:
 // 1 % for resistors, 2 % for timing and gain, 3 % with diodes, transistors or coils.
 //
 // The examples with an Arduino run their real programs: each .hex in test/programs was built from the example's code with
