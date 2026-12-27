@@ -46,7 +46,7 @@ function init() {
   navigateTo(location.hash.slice(1) || 'dashboard', { replace: true });
 
   // Welcome toast
-  setTimeout(() => showToast('Welcome to CircuitLab Pro', 'info'), 800);
+  setTimeout(() => showToast('Welcome to CircuitLab', 'info'), 800);
 }
 
 function navigate(view) {
