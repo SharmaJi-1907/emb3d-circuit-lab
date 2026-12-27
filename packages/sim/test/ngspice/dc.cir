@@ -1,0 +1,43 @@
+* Diodes, transistors and MOSFETs at rest. Run: ngspice -b dc.cir
+.include models.inc
+V5 p5 0 5
+V12 p12 0 12
+* 1N4148 with 1k, 1N4007 with 10 ohm
+R1 p5 a 1k
+D1 a 0 d4148
+R2 p5 b 10
+D2 b 0 d4007
+* NPN amplifier at rest: 12 V, 47k and 10k at the base, 2200 ohm at the collector, 470 ohm at the emitter
+R3 p12 n1 47k
+R4 n1 0 10k
+R5 p12 n2 2200
+R6 n3 0 470
+Q1 n2 n1 n3 q3904
+* The same turned over, with a PNP
+R7 0 pb 47k
+R8 pb p12 10k
+R9 0 pc 2200
+R10 pe p12 470
+Q2 pc pb pe q3906
+* NPN as a switch: 10k at the base from 5 V, 1k load
+R11 p5 sb 10k
+R12 p5 sc 1k
+Q3 sc sb 0 q3904
+* IRLZ44N with 5 V on its gate, 24 ohm load
+R13 p12 md 24
+M1 md p5 0 0 irlz44n
+* IRF9540 with its gate at 0 V, 7 V and 12 V, 24 ohm load
+R14 p1 0 24
+M2 p1 0 p12 p12 irf9540
+V7 p7 0 7
+R15 p2 0 24
+M3 p2 p7 p12 p12 irf9540
+R16 p3 0 24
+M4 p3 p12 p12 p12 irf9540
+.control
+set numdgt=7
+op
+print v(a) v(b) v(n1) v(n2) v(n3) v(pb) v(pc) v(pe) v(sb) v(sc) v(md) v(p1) v(p2) v(p3)
+quit
+.endc
+.end

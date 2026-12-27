@@ -1,0 +1,15 @@
+* The transistor example with its button down: 9 V, 10k at the base, a red LED (1.64 V and 12 ohm) with 470 ohm. Run: ngspice -b switch.cir
+.include models.inc
+V9 p 0 9
+RB p b 10k
+RC p a 470
+RL a k 12
+VL k c 1.64
+Q1 c b 0 q3904
+.control
+set numdgt=7
+op
+print i(VL) v(b) v(c)
+quit
+.endc
+.end

@@ -1,0 +1,19 @@
+{
+  "name": "@anu/sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The live simulator: our own interface around a vendored copy of Bredbord's engine",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@anu/contract": "0.1.0",
+    "@anu/parts": "0.1.0",
+    "avr8js": "^0.21.1"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . && tsc -p vendor/bredbord"
+  }
+}

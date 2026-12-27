@@ -1,0 +1,22 @@
+* A motor's coil switched 490 times a second by an IRLZ44N, with a 1N4007 across it. Run: ngspice -b motor.cir
+.include models.inc
+VCC vcc 0 12
+VG g0 0 pulse(0 5 0 10n 10n 1.0204m 2.0408163m)
+RG g0 g 50
+RP g 0 100k
+L1 vcc x 10m
+RL x d 24
+M1 d g 0 0 irlz44n
+D1 d vcc d4007
+D2 0 d body
+C1 d 0 200p
+.options method=trap
+* A step of 2u gave 238.0 mA, 1.8 % too much. From 0.25u on it stays the same.
+.tran 0.25u 81.632652m 0 0.25u
+.control
+run
+meas tran amps avg i(L1) from=40.816326m to=81.632652m
+meas tran peak max v(d) from=40.816326m to=81.632652m
+quit
+.endc
+.end
