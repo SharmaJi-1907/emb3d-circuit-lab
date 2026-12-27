@@ -323,7 +323,7 @@ test('code is built, runs on the board in the circuit, and is saved with the pro
     await page.waitForTimeout(1000);
     return ((await seconds()) - from) / ((Date.now() - start) / 1000);
   };
-  // Real time, once the simulator is warm: that takes up to about 5 s on a busy computer (docs/tracking/EXPERIMENTS.md).
+  // Real time, once the simulator is warm: that takes up to about 5 s on a busy computer.
   await expect.poll(speed, { timeout: 20_000 }).toBeGreaterThan(0.95);
   await page.screenshot({ path: 'test-results/shots/desktop-knob.png' });
 

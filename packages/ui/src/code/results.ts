@@ -31,7 +31,7 @@ export interface ResultNeeds {
 
 const WORKING: Readonly<Record<Work, string>> = { build: 'Building…', upload: 'Uploading. Do not unplug the board.', examine: 'Checking the connection…', tools: 'Getting the build tools…' };
 
-/** Everything that is fetched, for 64-bit Linux: arduino-cli 17.6 MB, the lists 5.0 MB, its helper tools 9.7 MB (measured on 2026-12-27, EXPERIMENTS.md). */
+/** Everything that is fetched, for 64-bit Linux: arduino-cli 17.6 MB, the lists 5.0 MB, its helper tools 9.7 MB. */
 export const TOOLS_SIZE = 'about 32 MB';
 
 const CHECKS: Readonly<Record<Finding['check'], string>> = { cable: 'Cable', permission: 'Permission', busy: 'Port in use', chip: 'Chip', board: 'Board chosen', wiring: 'Wiring' };
