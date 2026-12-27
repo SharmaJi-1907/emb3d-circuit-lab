@@ -1,0 +1,21 @@
+{
+  "name": "@anu/document",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The project: circuit, commands, undo, nets and the file format",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./disk": "./src/disk.ts"
+  },
+  "dependencies": {
+    "@anu/contract": "0.1.0"
+  },
+  "devDependencies": {
+    "@anu/parts": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}
