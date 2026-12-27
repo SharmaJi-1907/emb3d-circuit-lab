@@ -8,7 +8,7 @@ WebAssembly, their boot ROMs, MicroPython) are not here but in `packages/sim/ass
 
 ## avr8js 0.21
 
-Runs the programs of an Arduino Uno, Nano and Mega. Installed from npm, not copied. https://github.com/wokwi/avr8js
+Runs the programs of an Arduino Uno, Nano and Mega. Installed from npm, not copied. https://www.npmjs.com/package/avr8js
 
 ```
 The MIT License (MIT)

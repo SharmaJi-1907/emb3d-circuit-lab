@@ -117,8 +117,8 @@ export async function examine(portId: string | null, board: BoardId, known: Know
   else say('permission', 'unknown', 'Anu could not find out whether you are allowed to use this port.');
 
   if (known.monitor === port.id) say('busy', 'problem', 'Anu’s own serial monitor has this port open. It is closed by itself when you upload.');
-  else if (said.busy === 'problem') say('busy', 'problem', 'Another program had this port open during the last upload. Close every other serial monitor (Arduino IDE, a terminal) and try again.');
-  else say('busy', 'unknown', 'Anu cannot see whether another program has this port open. Close every other serial monitor (Arduino IDE, a terminal) to be sure.');
+  else if (said.busy === 'problem') say('busy', 'problem', 'Another program had this port open during the last upload. Close every other serial monitor (another editor or a terminal) and try again.');
+  else say('busy', 'unknown', 'Anu cannot see whether another program has this port open. Close every other serial monitor (another editor or a terminal) to be sure.');
 
   if (evidence?.ok || said.chip === 'ok') say('chip', 'ok', evidence?.ok ? 'The chip answered during the last upload.' : 'The chip answered during the last upload, but it is not the chip of the chosen board.');
   else if (said.chip === 'problem') {

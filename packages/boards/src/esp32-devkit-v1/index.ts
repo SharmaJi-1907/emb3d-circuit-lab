@@ -108,7 +108,6 @@ export const board: BoardDef = {
     { for: 'measured size 28.2 x 51.8 mm, the place of the pins, holes, module, buttons, USB socket, USB chip and regulator; the words printed beside the pins', title: 'Renzo Mischianti, DOIT ESP32 DEV KIT v1 pinout and specs, with a drawing in real size (SVG)', url: 'https://mischianti.org/wp-content/uploads/2021/10/DOIT-ESP32-DevKit-v1.svg' },
     { for: 'second check: 15 pins a side, 2.54 mm apart, rows 25.4 mm apart; this one says 28.3 x 51.5 mm and holes of 3.0 mm', title: 'KiCad footprint ESP32_30pin (BlackCoffee, fixed by syauqibilfaqih)', url: 'https://github.com/syauqibilfaqih/ESP32-DevKit-V1-DOIT' },
     { for: 'third check: rows 25.4 mm apart, the first pin 6.04 mm from the antenna end, the buttons on both sides of the USB socket; this one says 28.0 x 51.5 mm', title: 'KiCad footprint esp32_devkit_v1_doit (tyme2tb)', url: 'https://github.com/tyme2tb/doit-esp32-devkit-v1' },
-    { for: 'where the two lights are and their colours; the words printed beside the pins', title: 'Wokwi, board file of the ESP32 DevKit V1', url: 'https://github.com/wokwi/wokwi-boards/blob/main/boards/esp32-devkit-v1/board.json' },
     { for: 'second check of the order of the 30 pins', title: 'playelek.com, DOIT ESP32 DEVKIT V1 pinout, version 1, 22 Aug 2016', url: 'https://github.com/TronixLab/DOIT_ESP32_DevKit-v1_30P/blob/main/Docs/DOIT_ESP32-DevkitV1_PINOUT.pdf' },
     { for: 'second check: the module, the blue light on GPIO2, the BOOT button on GPIO0, the micro-USB socket', title: 'Zephyr project, DOIT ESP32-DevKit-V1', url: 'https://docs.zephyrproject.org/latest/boards/others/doit_esp32_devkit_v1/doc/index.html' },
   ],
@@ -120,7 +119,7 @@ export const notes: BoardNotes = {
   estimated: [
     'No maker\'s drawing with sizes was found. The length of 51.8 mm, the holes and the places of the module, the buttons, the USB chip and the regulator come from one drawing of one measured board.',
     'Copies of this board differ: by about 0.5 mm in size, and by up to 1.4 mm in where the holes are.',
-    'Where the two lights are is not safe: two sources show them in different places.',
+    'Where the two lights are is not safe: drawings of this board show them in different places.',
     'The board is drawn 1.6 mm thick, the usual thickness. No source states it.',
     'The USB socket, the buttons, the USB chip, the regulator and the lights have usual sizes. Their heights are not measured.',
     'The plastic of the pin strips under the board is drawn 2.54 mm high, as on a usual pin strip.',
