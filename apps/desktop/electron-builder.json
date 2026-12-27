@@ -1,7 +1,7 @@
 {
   "appId": "io.github.sharmaji_1907.Anu",
   "productName": "Anu",
-  "copyright": "GPL-3.0-or-later",
+  "copyright": "Copyright © 2026 Anu contributors",
   "directories": {
     "output": "release",
     "buildResources": "resources"
@@ -48,12 +48,27 @@
       "deb",
       "AppImage"
     ],
-    "category": "Education",
+    "category": "Education;Electronics",
     "executableName": "anu",
     "synopsis": "A free, offline electronics lab",
-    "icon": "resources/icon.png",
+    "description": "Draw a circuit, see it in 3D on a breadboard, program it and run it",
+    "icon": "resources/icons",
     "maintainer": "Anu contributors <noreply@example.invalid>",
-    "syncDesktopName": true
+    "vendor": "Anu contributors",
+    "syncDesktopName": true,
+    "desktop": {
+      "entry": {
+        "GenericName": "Electronics Lab",
+        "Keywords": "electronics;circuit;simulator;breadboard;arduino;esp32;pico;"
+      }
+    }
+  },
+  "deb": {
+    "packageCategory": "electronics",
+    "recommends": [
+      "libappindicator3-1",
+      "fonts-noto-core"
+    ]
   },
   "artifactName": "anu_${version}_${arch}.${ext}"
 }
