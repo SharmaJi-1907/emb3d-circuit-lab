@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/SharmaJi-1907/emb3d-circuit-lab/security
+    about: Please report security problems privately, not in an issue.
+  - name: How to use Anu
+    url: https://github.com/SharmaJi-1907/emb3d-circuit-lab/blob/main/docs/guides/USING_ANU.md
+    about: Your first circuit and your first program.
